@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>宿舍大老二</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0F1722;color:#fdfaf2;font:16px system-ui,"Noto Sans TC",sans-serif}
+main{max-width:760px;margin:auto;padding:10px;display:flex;flex-direction:column;gap:10px}
+h1{font-size:20px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.opp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seat{border:1px solid #ffffff44;border-radius:8px;padding:6px;min-height:56px}
+.now{border:2px solid #E1C9A1}
+.table{min-height:130px;background:#1F2A3A;border-radius:60px;padding:16px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.card{width:46px;height:66px;border-radius:6px;background:#fff;color:#111;border:1px solid #999;font:700 18px Georgia,serif;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;padding:0;line-height:1.1}
+.red{color:#c0182b}
+.back{background:repeating-linear-gradient(45deg,#a32638 0 4px,#7d1c2a 4px 8px)}
+.hand{justify-content:center;gap:4px}
+.sel{transform:translateY(-10px);outline:3px solid #E1C9A1}
+button.act{padding:11px 16px;border:0;border-radius:8px;background:#E1C9A1;color:#222;font-size:16px;cursor:pointer}
+button.sub{background:#F6F1E8}
+.mini{gap:2px;flex-wrap:nowrap}.mini .card{width:19px;height:32px;font-size:11px}.old{opacity:.6}
+.backs{display:flex;flex-wrap:wrap;padding-left:8px;margin:4px 0}.backs i{width:14px;height:22px;margin-left:-8px;border:1px solid #fff;border-radius:3px}
+.type{padding:8px 10px;font-size:14px}.types{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;max-width:360px;margin:auto}@media(min-width:600px){.types{grid-template-columns:repeat(6,1fr);max-width:640px}}.type:disabled{background:#ffffff14;color:#ffffff55;cursor:default}.type.have{font-weight:800}.type.have:disabled{color:#fff}.type.on{outline:3px solid #fff}
+.shade{position:fixed;inset:0;background:#000a;z-index:9;display:flex;align-items:center;justify-content:center;padding:16px}.pop{position:relative;background:#fdfaf2;color:#222;border-radius:12px;padding:20px 24px;width:100%;max-width:360px;line-height:2}.pop h2{margin:0 0 8px;font-size:18px}.x{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;border-radius:8px;background:#e4ddd0;color:#222;font-size:18px;cursor:pointer}
+.menu{display:flex;flex-direction:column;gap:14px;max-width:360px;width:100%;margin:auto;text-align:center;padding-top:8vh}.menu h1{font-size:30px}.menu .act{padding:15px}.menu input{font-size:16px;padding:6px;width:150px}.rules{text-align:left}.lab{display:inline-flex;flex-direction:column;align-items:center}
+.seen .card{box-shadow:0 0 0 3px #B08D57,0 0 14px #E1C9A1}.multi [data-a=redo],.multi [data-a=restart],.multi [data-a=clear],.multi [data-a=save],.multi [data-a=export],.multi label,.guest [data-a=next]{display:none}.menu input{text-align:center}
+.msg{min-height:22px;color:#E1C9A1;text-align:center}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+"use strict";
+/* ========== 1. 規則(不碰畫面,之後連線版可搬到伺服器) ========== */
+const NAMES=['Woody','Knight','Yoyo','Kuyi'], KEY='sushe-big2-v1';
+const RANK=['3','4','5','6','7','8','9','10','J','Q','K','A','2'], SUIT=['♣','♦','♥','♠'];
+const rk=c=>c>>2, seats=[0,1,2,3];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const fresh=()=>shuffle([...Array(52).keys()]);
+const STRAIGHTS=[[11,12,0,1,2],...[0,1,2,3,4,5,6,7].map(i=>[i,i+1,i+2,i+3,i+4]),[12,0,1,2,3]];
+
+function kind(cs){
+  const c=[...cs].sort((a,b)=>a-b), n=c.length, m={};
+  c.forEach(x=>m[rk(x)]=(m[rk(x)]||0)+1);
+  const rs=Object.keys(m).map(Number);
+  if(n===1) return {t:'單張',v:c[0]};
+  if(n===2) return rs.length===1?{t:'對子',v:c[1]}:null;
+  if(n!==5) return null;
+  if(rs.length===2){const big=rs.find(r=>m[r]>=3);return {t:m[big]===4?'鐵支':'葫蘆',v:big}}
+  const i=STRAIGHTS.findIndex(s=>s.every(r=>m[r]));
+  if(i<0) return null;
+  const key=c.find(x=>rk(x)===(STRAIGHTS[i].includes(12)?12:STRAIGHTS[i][4]));
+  return {t:c.every(x=>(x&3)===(c[0]&3))?'同花順':'順子',v:i*4+(key&3)};
+}
+const bomb=k=>k.t==='同花順'?2:k.t==='鐵支'?1:0;
+const beats=(a,b)=>a.t===b.t?a.v>b.v:bomb(a)>bomb(b);
+
+function deal(S){
+  let d;
+  do{d=fresh();S.hands=seats.map(i=>d.slice(i*13,i*13+13).sort((a,b)=>a-b))}
+  while(S.hands.some(h=>h.filter(c=>rk(c)===12).length===4)); // 四張2:重洗
+  Object.assign(S,{phase:'big2',table:null,passed:[],done:[],played:[],first:true,last:{},prev:null,turn:S.hands.findIndex(h=>h.includes(0))});
+  S.msg=`第 ${S.round} 局,${NAMES[S.turn]}有梅花3,先出`;
+}
+function newMatch(ledger=[]){const S={ledger,round:1,pts:[0,0,0,0],deck:[]};deal(S);return S}
+
+function newPractice(ps){const S={practice:true,ps,ledger:[],round:0,pts:[0,0,0,0],deck:[],queue:[{mode:'first',ps}]};nextTie(S);return S}
+const nextIn=(from,list)=>[1,2,3,4].map(d=>(from+d)%4).find(p=>list.includes(p));
+function advance(S){
+  const alive=seats.filter(p=>S.hands[p].length), o=S.table.by;
+  const others=alive.filter(p=>p!==o&&!S.passed.includes(p));
+  if(others.length) S.turn=nextIn(S.turn,others);
+  else{S.turn=alive.includes(o)?o:nextIn(o,alive);S.table=null;S.passed=[]}
+}
+function total(h){
+  let t=h.reduce((s,c)=>s+(rk(c)<8?rk(c)+3:rk(c)<11?10:rk(c)===11?1:2),0);
+  return h.some(c=>rk(c)===11)&&t+10<=21?t+10:t;
+}
+const dragon=h=>h.length===5&&total(h)<=21;
+const over=h=>h.length===5||total(h)>21;
+
+function startTies(S){
+  const lo=Math.min(...S.pts), hi=Math.max(...S.pts);
+  const w=seats.filter(p=>S.pts[p]===lo), l=seats.filter(p=>S.pts[p]===hi);
+  S.winner=w.length===1?w[0]:null; S.loser=l.length===1?l[0]:null; S.queue=[];
+  if(lo===hi) S.queue.push({mode:'both',ps:w});
+  else{if(w.length>1)S.queue.push({mode:'first',ps:w});if(l.length>1)S.queue.push({mode:'last',ps:l})}
+  nextTie(S);
+}
+function nextTie(S){
+  if(!S.queue.length&&S.practice){S.phase='matchEnd';S.msg=`練習結束,${NAMES[S.winner]}先贏 4 把`;return}
+  if(!S.queue.length){
+    S.ledger.push({w:S.winner,l:S.loser});S.phase='matchEnd';
+    S.msg=`${NAMES[S.winner]}贏了!${NAMES[S.loser]}欠${NAMES[S.winner]}一杯`;return;
+  }
+  S.deck=[];S.tie={...S.queue.shift(),wins:[0,0,0,0],out:[],n:0}; newHand(S);
+}
+function newHand(S){
+  const T=S.tie, a=T.ps.filter(p=>!T.out.includes(p)), k=T.n++%a.length;
+  T.order=a.slice(k).concat(a.slice(0,k));
+  if(T.spent||S.deck.length<a.length*2){S.deck=fresh();T.spent=false}
+  T.hands={};a.forEach(p=>T.hands[p]=[S.deck.pop(),S.deck.pop()]);
+  T.i=0;S.phase='tie';S.msg='21點加賽:先贏 4 把';
+  if(!S.deck.length)T.spent=true;
+  skip(S);
+}
+function skip(S){
+  const T=S.tie;
+  while(T.i<T.order.length&&(over(T.hands[T.order[T.i]])||(T.spent&&total(T.hands[T.order[T.i]])>14)))T.i++;
+  if(T.i>=T.order.length)settle(S); else S.turn=T.order[T.i];
+}
+function settle(S){
+  const T=S.tie, a=T.order;
+  let best=a.filter(p=>dragon(T.hands[p]));
+  if(!best.length){
+    const ok=a.filter(p=>total(T.hands[p])<=21), m=Math.max(...ok.map(p=>total(T.hands[p])));
+    best=ok.filter(p=>total(T.hands[p])===m);
+  }
+  S.phase='handEnd';
+  if(best.length!==1){S.msg='平手,這把沒人得分';return}
+  const w=best[0];S.msg=`${NAMES[w]}贏這把`;
+  if(++T.wins[w]<4)return;
+  T.out.push(w);
+  if(T.mode!=='last'&&T.out.length===1){S.winner=w;if(T.mode==='first')T.over=true}
+  if(T.mode!=='first'&&T.ps.length-T.out.length===1){S.loser=T.ps.find(p=>!T.out.includes(p));T.over=true}
+}
+
+/* 唯一的動作入口:你、bot、(未來)遠端玩家都走這裡 */
+function apply(S,p,a){
+  S.err='';
+  if(a.type==='clear'){S.ledger=[];return}
+  if(a.type==='restart'){Object.assign(S,newMatch(S.ledger));return}
+  if(a.type==='redo'){ // 只重打目前這一局
+    if(S.phase!=='big2'&&S.phase!=='roundEnd')return;
+    if(S.phase==='roundEnd')S.done.forEach((x,i)=>S.pts[x]-=i+1);
+    deal(S);return;
+  }
+  if(a.type==='next'){
+    if(S.phase==='roundEnd'){if(S.free||S.round<4){S.round++;deal(S)}else startTies(S)}
+    else if(S.phase==='handEnd'){S.tie.over?nextTie(S):newHand(S)}
+    else if(S.phase==='matchEnd'){if(S.practice)Object.assign(S,newPractice(S.ps));else Object.assign(S,newMatch(S.ledger))}
+    return;
+  }
+  if(p!==S.turn)return;
+  if(S.phase==='big2'){
+    if(a.type==='pass'){
+      if(!S.table)return S.err='你領出,不能 Pass';
+      S.passed.push(p);S.msg=`${NAMES[p]} pass`;return advance(S);
+    }
+    const k=kind(a.cards||[]);
+    if(!k)return S.err=(a.cards||[]).length===4&&new Set(a.cards.map(rk)).size===1?'鐵支要再加 1 張任意牌,一次出 5 張':String((a.cards||[]).map(rk).sort((x,y)=>x-y))==='8,9,10,11,12'?'JQKA2 不算順子':'這不是合法牌型';
+    if(S.first&&!a.cards.includes(0))return S.err='第一手要包含梅花3';
+    if(S.table&&!beats(k,S.table.k))return S.err='壓不過桌上的牌';
+    S.hands[p]=S.hands[p].filter(c=>!a.cards.includes(c));
+    S.played.push(...a.cards);S.first=false;S.table={c:[...a.cards].sort((x,y)=>x-y),k,by:p};
+    S.msg=`${NAMES[p]}出了${k.t}`;S.prev=S.table;(S.last||={})[p]=S.table;
+    if(!S.hands[p].length)S.done.push(p);
+    if(S.done.length===3){
+      S.done.push(seats.find(x=>!S.done.includes(x)));
+      S.done.forEach((x,i)=>S.pts[x]+=i+1);S.phase='roundEnd';
+      S.msg='本局名次:'+S.done.map(x=>NAMES[x]).join('、');
+    }else if(!S.hands[p].length){ // 有人出完:下一家直接自由出牌
+      S.turn=nextIn(p,seats.filter(x=>S.hands[x].length));S.table=null;S.passed=[];
+      S.msg=`${NAMES[p]}出完了,${NAMES[S.turn]}自由出牌`;
+    }else advance(S);
+  }else if(S.phase==='tie'){
+    const h=S.tie.hands[p];
+    if(a.type==='hit'){
+      if(!S.deck.length){const used=Object.values(S.tie.hands).flat();S.deck=fresh().filter(c=>!used.includes(c))}
+      h.push(S.deck.pop());if(!S.deck.length)S.tie.spent=true;skip(S)}
+    else if(a.type==='stand'&&total(h)>14){S.tie.i++;skip(S)}
+  }
+}
+
+/* ========== 2. Bot(只拿得到 view:自己的牌 + 公開資訊) ========== */
+function view(S,p){ // bot 的視角
+  if(S.phase==='big2')return {p,played:[...S.played],hand:[...S.hands[p]],table:S.table,first:S.first,counts:S.hands.map(h=>h.length)};
+  const T=S.tie, up={};
+  T.order.forEach(q=>up[q]=q===p?T.hands[q]:T.hands[q].slice(1));
+  const hidden=T.order.filter(q=>q!==p).map(q=>T.hands[q][0]);
+  return {p,up,order:T.order,i:T.i,unseen:shuffle(S.deck.concat(hidden))}; // 順序打亂,不偷看
+}
+function moves(h){
+  const out=h.map(c=>[c]), by=RANK.map((_,r)=>h.filter(c=>rk(c)===r));
+  const pairs=[];by.forEach(g=>g.forEach((a,i)=>g.slice(i+1).forEach(b=>pairs.push([a,b]))));
+  out.push(...pairs);
+  by.forEach(g=>{
+    if(g.length===3)pairs.filter(q=>rk(q[0])!==rk(g[0])).forEach(q=>out.push([...g,...q]));
+    if(g.length===4)h.filter(c=>rk(c)!==rk(g[0])).forEach(c=>out.push([...g,c]));
+  });
+  STRAIGHTS.forEach(s=>out.push(...s.reduce((acc,r)=>acc.flatMap(x=>by[r].map(c=>[...x,c])),[[]])));
+  return out;
+}
+/* 估計手牌還要出幾次(越少越好) */
+function units(h){
+  let left=[...h],n=0;
+  for(const t of ['同花順','鐵支','葫蘆','順子','對子']){
+    let m;
+    while((m=moves(left).filter(c=>kind(c).t===t).sort((a,b)=>kind(a).v-kind(b).v)[0])){left=left.filter(c=>!m.includes(c));n++}
+  }
+  return n+left.length;
+}
+function botBig2(v){
+  const now=units(v.hand), opp=v.counts.filter((n,i)=>i!==v.p&&n>0), low=Math.min(...opp);
+  const strong=opp.length===1||now<=Math.max(3,Math.ceil(low/2)); // 有機會搶前面,或最後兩人對決
+  const danger=strong&&low<=2, lastOne=strong&&opp.includes(1);
+
+  const list=moves(v.hand).map(c=>({c,k:kind(c)}))
+    .filter(m=>m.c.length===5||v.first||!m.c.some(c=>v.hand.filter(x=>rk(x)===rk(c)).length===4))
+    .filter(m=>(!v.first||m.c.includes(0))&&(!v.table||beats(m.k,v.table.k)))
+    .map(m=>{
+      const rest=v.hand.filter(c=>!m.c.includes(c)), u=units(rest);
+      const power=m.c.reduce((s,c)=>s+rk(c)+(rk(c)===12?15:0),0)/m.c.length+bomb(m.k)*20;
+      let score=u*12+power-(v.table?0:m.c.length*2);
+      if(danger) score-=power*(m.c.length===1&&lastOne?3:.8); // 有人快出完:用大牌擋
+      if(!rest.length) score=-999;
+      return {...m,u,power,score};
+    }).sort((a,b)=>a.score-b.score);
+  // 算牌:只記得出過的 J~2,其他小牌當作可能還在外面
+  const max=Math.max(...opp);let pool;const known={},memo={};
+  const safe=m=>max<m.c.length||(known[m.c]??=!(pool||=moves([...Array(52).keys()].filter(c=>!v.hand.includes(c)&&!(rk(c)>=8&&v.played.includes(c)))).map(c=>({n:c.length,k:kind(c)}))).some(x=>x.n<=max&&beats(x.k,m.k)));
+  // 能不能一路出完:每次出沒人壓得過的牌,最後剩一手
+  const run=h=>!h.length||!!kind(h)||(memo[h]??=moves(h).some(c=>safe({c,k:kind(c)})&&run(h.filter(x=>!c.includes(x)))));
+  // 穩贏:直接出完,或先出沒人壓得過的牌,剩下剛好一手
+  const rest=m=>v.hand.filter(c=>!m.c.includes(c));
+  const sure=list.find(m=>!rest(m).length)||(v.hand.length<=9&&list.find(m=>safe(m)&&run(rest(m))));
+  if(sure)return {type:'play',cards:sure.c};
+  // 對手剩 2 張(可能是對子):手上有最大單張時,先用小單張引他拆牌,必要時拆自己的對子
+  const boss=v.hand.find(c=>safe({c:[c],k:kind([c])}));
+  if(!v.table&&!v.first&&boss!==undefined&&v.hand.length<=9&&opp.includes(2)&&!opp.includes(1)){
+    const probe=list.filter(m=>m.c.length===1&&m.c[0]!==boss).sort((a,b)=>a.c[0]-b.c[0])[0];
+    if(probe)return {type:'play',cards:probe.c};
+  }
+  // 有人剩 1 張:領出時優先出多張的牌型
+  const multi=!v.table&&opp.includes(1)&&list.find(m=>m.c.length>1);
+  if(multi)return {type:'play',cards:multi.c};
+  // 策略性 pass:要拆牌,或太早用 2 / 炸彈
+  const hold=m=>!strong&&(bomb(m.k)||m.c.some(c=>rk(c)===12))?v.hand.length>4:bomb(m.k)?v.hand.length>10&&!v.table.c.some(c=>rk(c)===12):m.power>18&&v.hand.length>8;
+  const m=list.find(m=>!v.table||danger||v.hand.length<=5||!(m.u>now||hold(m)));
+  if(!m)return {type:'pass'};
+  return {type:'play',cards:m.c};
+}
+function bot21(v){
+  const mine=v.up[v.p], t=total(mine);
+  if(t<=14)return {type:'hit'};
+  const win={stand:0,hit:0};
+  for(let n=0;n<600;n++){
+    const d=shuffle([...v.unseen]), choice=n%2?'hit':'stand';
+    const opp=v.order.filter(q=>q!==v.p).map(q=>{
+      const done=v.order.indexOf(q)<v.i;
+      let j=done?d.findIndex(c=>total([c,...v.up[q]])>14):0; if(j<0)j=0;
+      return {done,h:[...d.splice(j,1),...v.up[q]]};
+    });
+    const me=[...mine];
+    if(choice==='hit'){do{if(d.length)me.push(d.pop())}while(d.length&&!over(me)&&total(me)<17)}
+    const mt=total(me);
+    opp.forEach(o=>{if(!o.done)while(d.length&&!over(o.h)&&(total(o.h)<=14||(mt<=21&&total(o.h)<mt)))o.h.push(d.pop())});
+    const score=h=>dragon(h)?100:total(h)>21?-1:total(h);
+    if(score(me)>=0&&opp.every(o=>score(o.h)<score(me)))win[choice]++;
+  }
+  return {type:win.hit>win.stand?'hit':'stand'};
+}
+
+/* ========== 3. 畫面與存檔 ========== */
+const NKEY='sushe-big2-names';let editing=false,showOwes=false;
+try{const x=JSON.parse(localStorage.getItem(NKEY));if(Array.isArray(x))x.slice(0,4).forEach((n,i)=>NAMES[i]=clean(n)||NAMES[i])}catch(e){}
+function clean(n){return String(n).replace(/[<>&"']/g,'').trim().slice(0,8)}
+let S,sel=[],timer,armed=null,main=null,pick=[1];
+const RESETS={redo:'重打本局',restart:'整場重來',clear:'欠酒歸零'};
+const valid=x=>x&&Array.isArray(x.ledger)&&Array.isArray(x.pts)&&x.phase;
+try{const x=JSON.parse(localStorage.getItem(KEY));if(valid(x))S=x}catch(e){}
+S=S||newMatch();
+main=S;
+function save(){if(S.practice||S.free||S.multi)return true;try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){return false}}
+function card(c,on){
+  if(c==null)return '<span class="card back"></span>';
+  return `<${on?'button':'span'} class="card ${(c&3)==1||(c&3)==2?'red':''} ${sel.includes(c)?'sel':''}" ${on?`data-c="${c}"`:''}>${RANK[rk(c)]}<span>${SUIT[c&3]}</span></${on?'button':'span'}>`;
+}
+const btn=(a,label,sub)=>`<button class="act ${sub?'sub':''}" data-a="${a}">${label}</button>`;
+function owes(){
+  const m={};
+  S.ledger.forEach(({w,l})=>{const a=Math.min(w,l),b=Math.max(w,l);m[a+'-'+b]=(m[a+'-'+b]||0)+(l===a?1:-1)});
+  const r=Object.entries(m).filter(e=>e[1]).map(([k,n])=>{const [a,b]=k.split('-');return `${NAMES[n>0?a:b]}欠${NAMES[n>0?b:a]} ${Math.abs(n)} 杯`});
+  return r.map(x=>`<div>${x}</div>`).join('')||'目前沒人欠酒';
+}
+function shown(p){
+  const x=(S.last||{})[p];
+  if(!x||x==='pass')return '';
+  return `${x.k.t}<div class="row mini">${x.c.map(c=>card(c)).join('')}</div>`;
+}
+const TYPES=['單張','對子','葫蘆','順子','鐵支','同花順'];
+/* 某牌型現在能出的組合,由小到大,每種大小只留一組 */
+function choices(t){
+  if(S.phase!=='big2'||S.turn!==me)return [];
+  const sum=c=>c.reduce((a,b)=>a+b,0), seen=new Set();
+  return moves(S.hands[me]).map(c=>({c,k:kind(c)}))
+    .filter(m=>m.k.t===t&&(!S.first||m.c.includes(0))&&(!S.table||beats(m.k,S.table.k)))
+    .sort((a,b)=>a.k.v-b.k.v||sum(a.c)-sum(b.c))
+    .filter(m=>!seen.has(m.k.v)&&seen.add(m.k.v)).map(m=>m.c);
+}
+function typeBar(){
+  const now=sel.length&&kind(sel);
+  const have=new Set(moves(S.hands[me]).map(c=>kind(c).t));
+  return `<div class="types">${TYPES.map(t=>`<button class="act type ${have.has(t)?'have':''} ${now&&now.t===t?'on':''}" data-t="${t}" ${choices(t).length?'':'disabled'}>${t}</button>`).join('')}</div>`;
+}
+function renderGame(){
+  const tie=S.phase==='tie'||S.phase==='handEnd'||(S.practice&&S.phase==='matchEnd'), T=S.tie, playing=S.phase==='big2'||S.phase==='tie';
+  const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}"><b>${NAMES[p]}</b> ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
+    tie?(T.hands[p]?`勝 ${T.wins[p]}<div class="row">${T.hands[p].map((c,i)=>card(i||S.phase==='handEnd'?c:null)).join('')}</div>`:'觀戰')
+    :S.phase==='roundEnd'&&S.done[3]===p?`剩下的牌<div class="row">${S.hands[p].map(c=>card(c)).join('')}</div>`
+    :`<div class="backs">${'<i class="back"></i>'.repeat(S.hands[p].length)||'出完了'}</div>${S.passed.includes(p)?'<div>本輪已 Pass</div>':''}${shown(p)}`}</div>`;
+  let mine='',acts='';
+  if(tie){
+    const h=T.hands[me];
+    if(h)mine=h.map((c,i)=>`<span class="${i?'seen':''}">${card(c)}</span>`).join('')+`<b>${total(h)} 點,勝 ${T.wins[me]}</b><small style="width:100%;text-align:center">發光的牌,對手看得到</small>`;
+    if(S.phase==='tie'&&S.turn===me)acts=btn('hit','補牌')+(total(h)>14?btn('stand','停牌'):'');
+  }else{
+    mine=S.hands[me].length?S.hands[me].map(c=>card(c,true)).join(''):'你出完了 '+shown(me);
+    if(S.phase==='big2'&&S.turn===me)acts=btn('play','出牌')+(S.table?btn('pass','Pass',1):'');
+  }
+  if(!playing)acts=btn('next',S.phase==='matchEnd'?'開新比賽':S.free?'下一局':'繼續');
+  document.getElementById('app').innerHTML=`
+  <div class="row">${go('home','回主選單')}<span>${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span></div>
+  <div class="opp">${[1,2,3].map(d=>seat((me+d)%4)).join('')}</div>
+  <div class="table">${!tie&&S.table?`<span>要壓的牌:${S.table.k.t}</span><div class="row hand">${S.table.c.map(c=>card(c)).join('')}</div>`:tie?`牌堆剩 ${S.deck.length} 張`:S.prev?`<span>自由出牌(淡色是上一手)</span><div class="row hand old">${S.prev.c.map(c=>card(c)).join('')}</div>`:'桌面是空的'}</div>
+  <div class="msg" role="status">${playing?`輪到 ${NAMES[S.turn]}${S.err?':'+S.err:''}`:S.msg}</div>
+  <div class="row hand">${mine}</div>
+  <div ${S.practice||S.free?'hidden':''}>${NAMES[me]}: ${S.pts[me]}分${S.phase==='big2'&&S.passed.includes(me)?',本輪已 Pass':''}</div>
+  ${S.phase==='big2'?typeBar():''}
+  <div class="row hand">${acts}</div>
+  ${S.practice||S.free?'':`<div class="row">${btn('owes','欠的飲料',1)}${Object.keys(RESETS).filter(a=>a!=='redo'||S.phase==='big2'||S.phase==='roundEnd').map(a=>btn(a,armed===a?'再按一次確認'+RESETS[a]:RESETS[a],1)).join('')}${btn('save','儲存',1)}${btn('export','匯出備份',1)}<label>匯入備份 <input type="file" id="imp" accept=".json"></label></div>${showOwes?`<div class="shade"><div class="pop" role="dialog" aria-modal="true" aria-label="欠的飲料"><button class="x" data-a="closeowes" aria-label="關閉">✕</button><h2>欠的飲料</h2>${owes()}</div></div>`:''}`}`;
+  if(!S.practice&&!S.free)document.getElementById('imp').onchange=async e=>{
+    try{const x=JSON.parse(await e.target.files[0].text());if(!valid(x))throw 0;S=x;sel=[]}catch(err){S.err=S.msg='匯入失敗:這不是遊戲備份檔'}
+    update();
+  };
+}
+let screen='home';
+const go=(to,label,sub)=>`<button class="act ${sub?'sub':''}" data-go="${to}">${label}</button>`;
+const RULES=[
+['大老二','4 人各 13 張。花色 ♣<♦<♥<♠,點數 3 最小、2 最大。梅花 3 先出且第一手要包含它。'],
+['牌型','單張、對子、葫蘆(3+2)、順子、鐵支(4+1)、同花順。沒有三條和同花。鐵支、同花順可壓任何牌型,同花順大於鐵支。'],
+['順子','A2345 最小,接著 34567 到 10JQKA,23456 最大。JQKA2 不行。'],
+['Pass','Pass 之後,同一輪不能再出。有人出完,下一家自由出牌。'],
+['四張 2','有人拿到四張 2 就重新發牌。'],
+['計分','每局第 1 名到第 4 名得 1 到 4 分。四局後分數最低者贏、最高者輸,輸家欠贏家一杯。'],
+['21點加賽','第一名或最後一名同分時進行,先拿 4 勝(爭最後時,最後達到的人輸)。14 點以下必須補牌,A 自動算 1 或 11。第一張是暗牌,其他是明牌。'],
+['過五關','5 張沒爆就勝過任何點數;兩人以上過五關算平手。最大點數平手或全爆,沒人得勝場。']];
+function render(){
+  if(screen==='game')return renderGame();
+  const back=go('home','回主選單',1);
+  const body={
+    home:go('big2','大老二')+go('p21','二十一點練習')+go('free','大老二練習(不計分)')+go('rules','遊戲說明'),
+    big2:go('single','單人遊戲')+go('multi','多人連線')+back,
+    names:'<p>幫大家取名字(開始後,離開前不能改)</p>'+NAMES.map((n,i)=>`<label>${i?'Bot '+i:'你'} <input id="n${i}" value="${n}" maxlength="8"></label>`).join('')+go('start','開始')+back,
+    multi:`<input id="mn" placeholder="你的名字" maxlength="8">${go('mp_create','開房間')}<input id="mc" placeholder="5 碼代碼" maxlength="5" autocapitalize="off">${go('mp_join','加入房間')}<p>${netMsg}</p>`+back,
+    lobby:net?`<p>房間代碼</p><h1>${net.code}</h1><p>${net.players.map(p=>p.name).join('、')||'連線中…'}</p>${net.host?go('mp_start','抽座位開始(空位由 bot 補)'):'<p>等房主開始</p>'}`+back:'',
+    p21:'<p>選對手(可多選)</p>'+[1,2,3].map(i=>go('t'+i,(pick.includes(i)?'✓ ':'')+NAMES[i],1)).join('')+go('go21','開始')+back,
+    rules:'<div class="rules">'+RULES.map(([t,x])=>`<p><b>${t}</b><br>${x}</p>`).join('')+'</div>'+back
+  }[screen];
+  document.getElementById('app').innerHTML=`<div class="menu"><h1>宿舍大老二</h1>${body}</div>`;
+}
+/* ========== 4. 連線(房主發牌與判定) ========== */
+const SB_URL='https://cxyrxgupppzjtteejfnc.supabase.co', SB_KEY='sb_publishable_YIJU4BwOf5s5ueFSnn96sQ_g4FNhC7t';
+let net=null,netMsg='',db=null,me=0,local=null;
+const send=o=>net.ch.send({type:'broadcast',event:'m',payload:o});
+const isHuman=q=>net?net.humans.includes(q):q===0;
+function leave(msg=''){
+  if(net){if(net.host)send({type:'end'});db.removeChannel(net.ch);net=null;NAMES.splice(0,4,...local);me=0;S=main}
+  netMsg=msg;
+}
+function connect(host){
+  const name=clean(document.getElementById('mn').value);
+  const abc='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  const code=host?[...crypto.getRandomValues(new Uint32Array(5))].map(n=>abc[n%62]).join(''):document.getElementById('mc').value.trim();
+  if(!window.supabase)return netMsg='連線元件載入失敗,請檢查網路';
+  if(!name||code.length!==5)return netMsg='請輸入名字'+(host?'':'和 5 碼代碼');
+  db=db||window.supabase.createClient(SB_URL,SB_KEY);
+  const id=String(crypto.getRandomValues(new Uint32Array(2)).join('-'));
+  local=[...NAMES];netMsg='';screen='lobby';
+  const n=net={code,host,id,name,draw:'',humans:[],seats:{},players:host?[{id,name}]:[],ch:db.channel('big2-'+code)};
+  n.ch.on('broadcast',{event:'m'},e=>{if(net===n)recv(e.payload)}).subscribe(st=>{
+    if(net!==n)return;
+    if(st==='SUBSCRIBED'&&!host){send({type:'join',from:id,name});setTimeout(()=>{if(net===n&&!n.players.length){leave('找不到房間');screen='multi';update()}},6000)}
+    if(st==='CHANNEL_ERROR'){leave('連線失敗');screen='multi';update()}
+  });
+}
+function recv(m){
+  if(net.host){
+    if(m.type==='join'){
+      const name=clean(m.name);
+      const why=net.started?'遊戲已經開始':net.players.length>=4?'房間已滿':!name||net.players.some(p=>p.name===name)?'名字重複,換一個':'';
+      if(why)return send({to:m.from,type:'reject',why});
+      net.players.push({id:m.from,name});send({type:'lobby',players:net.players});update();
+    }else if(m.type==='act'&&net.started&&m.from in net.seats){
+      const q=net.seats[m.from],a=m.a||{},c=a.cards||[];
+      if(!['play','pass','hit','stand'].includes(a.type)||new Set(c).size!==c.length||(a.type==='play'&&!c.every(x=>S.hands[q].includes(x))))return;
+      apply(S,q,a);S.errSeat=q;update();
+    }
+    return;
+  }
+  if(m.to&&m.to!==net.id)return;
+  if(m.type==='reject'||m.type==='end'){const why=m.why||'房主離開了';leave(why);screen='multi';update()}
+  else if(m.type==='lobby'&&m.players.some(p=>p.id===net.id)){net.players=m.players;update()}
+  else if(m.type==='state'){
+    me=m.me;NAMES.splice(0,4,...m.names.map(clean));net.draw=clean(m.draw);S=m.s;screen='game';
+    sel=sel.filter(c=>S.hands[me].includes(c));update();
+  }
+}
+/* 抽牌決定座位:K 最大、A 最小,同點比花色 */
+function startMulti(){
+  const list=[...net.players], used=list.map(p=>p.name);
+  local.slice(1).concat('Bot A','Bot B','Bot C').forEach(n=>{if(list.length<4&&!used.includes(n)){list.push({name:n});used.push(n)}});
+  const d=fresh(), val=c=>((rk(c)+2)%13+1)*4+(c&3);
+  const order=list.map((p,i)=>({...p,c:d[i]})).sort((a,b)=>val(b.c)-val(a.c));
+  order.forEach((p,i)=>{NAMES[i]=p.name;if(p.id){net.seats[p.id]=i;net.humans.push(i)}});
+  net.draw='座位抽牌 '+order.map(p=>p.name+' '+SUIT[p.c&3]+RANK[rk(p.c)]).join(', ');
+  net.started=true;me=net.seats[net.id];S=newMatch([]);S.multi=true;screen='game';
+}
+/* 每位玩家只收到自己該看到的牌 */
+function redact(p){
+  const x=JSON.parse(JSON.stringify(S));
+  x.hands=x.hands.map((h,q)=>q===p||(x.phase==='roundEnd'&&x.done[3]===q)?h:h.map(()=>null));
+  x.deck=x.deck.map(()=>null);
+  if(x.tie&&x.tie.hands&&x.phase!=='handEnd')for(const q in x.tie.hands)if(+q!==p)x.tie.hands[q][0]=null;
+  if(x.errSeat!==p)x.err='';
+  return x;
+}
+function sync(){
+  if(net&&net.host&&net.started)for(const [id,q] of Object.entries(net.seats))
+    if(id!==net.id)send({to:id,type:'state',s:redact(q),me:q,names:NAMES,draw:net.draw});
+}
+function nav(to){
+  if(screen==='game'&&!S.practice&&!S.free&&!S.multi)main=S;
+  clearTimeout(timer);sel=[];armed=null;showOwes=false;
+  if(to==='home')leave();
+  if(to==='mp_create'||to==='mp_join')connect(to==='mp_create');
+  else if(to==='mp_start')startMulti();
+  else if(to==='single')screen='names';
+  else if(to==='start'){
+    NAMES.forEach((n,i)=>NAMES[i]=clean(document.getElementById('n'+i).value)||n);
+    try{localStorage.setItem(NKEY,JSON.stringify(NAMES))}catch(e){}
+    S=main;screen='game';
+  }else if(to==='p21'){pick=[1];screen='p21'}
+  else if(to[0]==='t'){const i=+to[1];pick=pick.includes(i)?pick.filter(x=>x!==i):[...pick,i]}
+  else if(to==='go21'){if(!pick.length)return;S=newPractice([0,...pick.sort()]);screen='game'}
+  else if(to==='free'){S=newMatch([]);S.free=true;screen='game'}
+  else screen=to;
+  update();
+}
+function update(){
+  clearTimeout(timer);
+  document.getElementById('app').className=net?(net.host?'multi':'multi guest'):'';
+  if(screen!=='game')return render();
+  save();
+  if(S.phase==='big2'&&S.turn===me&&!S.table&&!sel.length)sel=[...(choices('單張')[0]||[])];
+  render();sync();
+  if(net&&!net.host)return;
+  if(!editing&&!showOwes&&(S.phase==='big2'||S.phase==='tie')&&!isHuman(S.turn))
+    timer=setTimeout(()=>{const p=S.turn;apply(S,p,S.phase==='big2'?botBig2(view(S,p)):bot21(view(S,p)));update()},2000);
+}
+document.getElementById('app').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go)return nav(b.dataset.go);
+  if(b.dataset.c){const c=+b.dataset.c;sel=sel.includes(c)?sel.filter(x=>x!==c):[...sel,c];return render()}
+  if(b.dataset.t){
+    const list=choices(b.dataset.t), i=list.findIndex(c=>c.length===sel.length&&c.every(x=>sel.includes(x)));
+    if(list.length)sel=[...list[(i+1)%list.length]];
+    return render();
+  }
+  const a=b.dataset.a;
+  if(showOwes){if(a==='closeowes'){showOwes=false;update()}return}
+  if(a==='owes'){showOwes=true;clearTimeout(timer);return render()}
+  
+  
+  if(RESETS[a]){
+    if(armed!==a){armed=a;return render()}
+    armed=null;apply(S,0,{type:a});if(a!=='clear')sel=[];return update();
+  }
+  armed=null;
+  if(a==='save'){const ok=save();if(S.phase==='big2'||S.phase==='tie')S.err=ok?'已儲存':'儲存失敗,請用匯出備份';else S.msg=ok?'已儲存':'儲存失敗,請用匯出備份';return render()}
+  if(a==='export'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));l.download='big2-save.json';l.click();return}
+  if(net&&!net.host){send({type:'act',from:net.id,a:{type:a,cards:[...sel]}});if(a==='pass')sel=[];return}
+  const n=S.hands?.[me].length;S.errSeat=me;
+  apply(S,me,{type:a,cards:[...sel]});
+  if(S.hands?.[me].length!==n||a==='next'||a==='pass')sel=[];
+  update();
+};
+update();
+</script>
+</body>
+</html>
