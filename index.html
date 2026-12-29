@@ -10,7 +10,7 @@ body{margin:0;background:#0F1722;color:#fdfaf2;font:16px system-ui,"Noto Sans TC
 main{max-width:760px;margin:auto;padding:10px;display:flex;flex-direction:column;gap:10px}
 h1{font-size:20px;margin:0}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.opp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.opp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .seat{border:1px solid #ffffff44;border-radius:8px;padding:6px;min-height:56px}
 .now{border:2px solid #E1C9A1}
 .table{min-height:130px;background:#1F2A3A;border-radius:60px;padding:16px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
@@ -21,12 +21,16 @@ h1{font-size:20px;margin:0}
 .sel{transform:translateY(-10px);outline:3px solid #E1C9A1}
 button.act{padding:11px 16px;border:0;border-radius:8px;background:#E1C9A1;color:#222;font-size:16px;cursor:pointer}
 button.sub{background:#F6F1E8}
-.mini{gap:2px;flex-wrap:nowrap}.mini .card{width:19px;height:32px;font-size:11px}.old{opacity:.6}
+.mini{gap:2px;flex-wrap:nowrap}.mini .card{width:28px;height:42px;font-size:13px}.mini{justify-content:center}.mini.beat .card{box-shadow:0 0 0 2px #B08D57,0 0 10px #E1C9A1;background:#FFF4D6}.medal{font-size:34px}.old{opacity:.6}
 .backs{display:flex;flex-wrap:wrap;padding-left:8px;margin:4px 0}.backs i{width:14px;height:22px;margin-left:-8px;border:1px solid #fff;border-radius:3px}
 .type{padding:8px 10px;font-size:14px}.types{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;max-width:360px;margin:auto}@media(min-width:600px){.types{grid-template-columns:repeat(6,1fr);max-width:640px}}.type:disabled{background:#ffffff14;color:#ffffff55;cursor:default}.type.have{font-weight:800}.type.have:disabled{color:#fff}.type.on{outline:3px solid #fff}
 .shade{position:fixed;inset:0;background:#000a;z-index:9;display:flex;align-items:center;justify-content:center;padding:16px}.pop{position:relative;background:#fdfaf2;color:#222;border-radius:12px;padding:20px 24px;width:100%;max-width:360px;line-height:2}.pop h2{margin:0 0 8px;font-size:18px}.x{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;border-radius:8px;background:#e4ddd0;color:#222;font-size:18px;cursor:pointer}
 .menu{display:flex;flex-direction:column;gap:14px;max-width:360px;width:100%;margin:auto;text-align:center;padding-top:8vh}.menu h1{font-size:30px}.menu .act{padding:15px}.menu input{font-size:16px;padding:6px;width:150px}.rules{text-align:left}.lab{display:inline-flex;flex-direction:column;align-items:center}
-.seen .card{box-shadow:0 0 0 3px #B08D57,0 0 14px #E1C9A1}.multi [data-a=redo],.multi [data-a=restart],.multi [data-a=clear],.multi [data-a=save],.multi [data-a=export],.multi label,.guest [data-a=next]{display:none}.menu input{text-align:center}
+.seen .card{box-shadow:0 0 0 3px #B08D57,0 0 14px #E1C9A1}.multi [data-a=redo],.multi [data-a=restart],.multi [data-a=clear],.multi [data-a=cloud],.multi [data-a=save],.multi [data-a=export],.multi label,.guest [data-a=next]{display:none}.menu input{text-align:center}
+.me .medal{font-size:24px;margin-left:4px}.pop input{font-size:16px;padding:6px;width:150px}
+.left{margin-top:12px}
+.gear{margin-left:auto}.stack{display:flex;flex-direction:column;gap:8px}.pop{max-height:90%;overflow:auto}.myhand{width:100%;max-width:346px;margin:auto;min-height:146px;align-content:flex-start;padding-top:10px}.myhand .card{width:min(46px,calc((100% - 24px)/7))}@media(min-width:680px){.myhand{max-width:646px;min-height:80px}.myhand .card{width:46px}}
+.passrow{min-height:1.5em}.lastrow{min-height:42px}.acts{min-height:46px}.mini{width:100%}.mini .card{max-width:calc((100% - 8px)/5);flex:none}
 .msg{min-height:22px;color:#E1C9A1;text-align:center}
 </style>
 </head>
@@ -132,6 +136,13 @@ function settle(S){
 /* 唯一的動作入口:你、bot、(未來)遠端玩家都走這裡 */
 function apply(S,p,a){
   S.err='';
+  if(a.type==='timeout'){ // 超時:Pass;自由出牌就換下一家;拿梅花3的第一手不限時
+    if(p!==S.turn)return;
+    if(S.phase==='tie')a={type:total(S.tie.hands[p])>14?'stand':'hit'};
+    else if(S.phase!=='big2'||S.first)return;
+    else if(S.table)a={type:'pass'};
+    else{S.turn=nextIn(p,seats.filter(x=>S.hands[x].length));S.passed=[];return}
+  }
   if(a.type==='clear'){S.ledger=[];return}
   if(a.type==='restart'){Object.assign(S,newMatch(S.ledger));return}
   if(a.type==='redo'){ // 只重打目前這一局
@@ -147,6 +158,7 @@ function apply(S,p,a){
   }
   if(p!==S.turn)return;
   if(S.phase==='big2'){
+    if(a.type!=='pass'&&a.type!=='play')return;
     if(a.type==='pass'){
       if(!S.table)return S.err='你領出,不能 Pass';
       S.passed.push(p);S.msg=`${NAMES[p]} pass`;return advance(S);
@@ -269,7 +281,7 @@ function bot21(v){
 const NKEY='sushe-big2-names';let editing=false,showOwes=false;
 try{const x=JSON.parse(localStorage.getItem(NKEY));if(Array.isArray(x))x.slice(0,4).forEach((n,i)=>NAMES[i]=clean(n)||NAMES[i])}catch(e){}
 function clean(n){return String(n).replace(/[<>&"']/g,'').trim().slice(0,8)}
-let S,sel=[],timer,armed=null,main=null,pick=[1];
+let S,sel=[],timer,settings=false,ask=null,main=null,pick=[1];
 const RESETS={redo:'重打本局',restart:'整場重來',clear:'欠酒歸零'};
 const valid=x=>x&&Array.isArray(x.ledger)&&Array.isArray(x.pts)&&x.phase;
 try{const x=JSON.parse(localStorage.getItem(KEY));if(valid(x))S=x}catch(e){}
@@ -287,10 +299,11 @@ function owes(){
   const r=Object.entries(m).filter(e=>e[1]).map(([k,n])=>{const [a,b]=k.split('-');return `${NAMES[n>0?a:b]}欠${NAMES[n>0?b:a]} ${Math.abs(n)} 杯`});
   return r.map(x=>`<div>${x}</div>`).join('')||'目前沒人欠酒';
 }
+const medal=p=>{const i=S.done.indexOf(p);return i>=0&&i<3?`<span class="medal">${'🥇🥈🥉'.match(/./gu)[i]}</span>`:''};
 function shown(p){
   const x=(S.last||{})[p];
   if(!x||x==='pass')return '';
-  return `${x.k.t}<div class="row mini">${x.c.map(c=>card(c)).join('')}</div>`;
+  return `<div class="row mini ${S.table&&S.table.by===p?'beat':''}">${x.c.map(c=>card(c)).join('')}</div>`;
 }
 const TYPES=['單張','對子','葫蘆','順子','鐵支','同花順'];
 /* 某牌型現在能出的組合,由小到大,每種大小只留一組 */
@@ -309,32 +322,34 @@ function typeBar(){
 }
 function renderGame(){
   const tie=S.phase==='tie'||S.phase==='handEnd'||(S.practice&&S.phase==='matchEnd'), T=S.tie, playing=S.phase==='big2'||S.phase==='tie';
-  const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}"><b>${NAMES[p]}</b> ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
+  const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}"><b>${NAMES[p]}</b>${net&&net.away.includes(p)?'(bot 代打)':''} ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
     tie?(T.hands[p]?`勝 ${T.wins[p]}<div class="row">${T.hands[p].map((c,i)=>card(i||S.phase==='handEnd'?c:null)).join('')}</div>`:'觀戰')
-    :S.phase==='roundEnd'&&S.done[3]===p?`剩下的牌<div class="row">${S.hands[p].map(c=>card(c)).join('')}</div>`
-    :`<div class="backs">${'<i class="back"></i>'.repeat(S.hands[p].length)||'出完了'}</div>${S.passed.includes(p)?'<div>本輪已 Pass</div>':''}${shown(p)}`}</div>`;
+    :S.phase==='roundEnd'&&S.done[3]===p?`<div class="row left">${S.hands[p].map(c=>card(c)).join('')}</div>`
+    :`<div class="backs">${'<i class="back"></i>'.repeat(S.hands[p].length)}${medal(p)}</div><div class="passrow">${S.passed.includes(p)?'本輪已 Pass':''}</div><div class="lastrow">${shown(p)}</div>`}</div>`;
   let mine='',acts='';
   if(tie){
     const h=T.hands[me];
     if(h)mine=h.map((c,i)=>`<span class="${i?'seen':''}">${card(c)}</span>`).join('')+`<b>${total(h)} 點,勝 ${T.wins[me]}</b><small style="width:100%;text-align:center">發光的牌,對手看得到</small>`;
     if(S.phase==='tie'&&S.turn===me)acts=btn('hit','補牌')+(total(h)>14?btn('stand','停牌'):'');
   }else{
-    mine=S.hands[me].length?S.hands[me].map(c=>card(c,true)).join(''):'你出完了 '+shown(me);
+    mine=S.hands[me].length?S.hands[me].map(c=>card(c,true)).join(''):shown(me);
     if(S.phase==='big2'&&S.turn===me)acts=btn('play','出牌')+(S.table?btn('pass','Pass',1):'');
   }
   if(!playing)acts=btn('next',S.phase==='matchEnd'?'開新比賽':S.free?'下一局':'繼續');
   document.getElementById('app').innerHTML=`
-  <div class="row">${go('home','回主選單')}<span>${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span></div>
+  <div class="row">${go('home','回主選單')}<span>${netMsg?netMsg+' ':''}${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span>${S.practice||S.free?'':`<button class="act sub gear" data-a="settings">⚙ 設定</button>`}${net&&!net.host?'':'<button class="act sub" data-a="pause">⏸ 暫停</button>'}</div>
+  ${paused?`<div class="shade"><div class="pop"><h2>已暫停</h2>${net&&!net.host?`<p>等房主按繼續</p>${go('home','離開房間',1)}`:btn('resume','繼續')}</div></div>`:''}
   <div class="opp">${[1,2,3].map(d=>seat((me+d)%4)).join('')}</div>
-  <div class="table">${!tie&&S.table?`<span>要壓的牌:${S.table.k.t}</span><div class="row hand">${S.table.c.map(c=>card(c)).join('')}</div>`:tie?`牌堆剩 ${S.deck.length} 張`:S.prev?`<span>自由出牌(淡色是上一手)</span><div class="row hand old">${S.prev.c.map(c=>card(c)).join('')}</div>`:'桌面是空的'}</div>
-  <div class="msg" role="status">${playing?`輪到 ${NAMES[S.turn]}${S.err?':'+S.err:''}`:S.msg}</div>
-  <div class="row hand">${mine}</div>
-  <div ${S.practice||S.free?'hidden':''}>${NAMES[me]}: ${S.pts[me]}分${S.phase==='big2'&&S.passed.includes(me)?',本輪已 Pass':''}</div>
+  <div class="table">${tie?`牌堆剩 ${S.deck.length} 張`:S.table?`<div class="row hand">${S.table.c.map(c=>card(c)).join('')}</div>`:''}</div>
+  <div class="msg" role="status">${playing?`輪到 ${NAMES[S.turn]} <span id="cd">${cdText()}</span>${S.phase==='big2'&&!S.table?'(自由出牌)':''}${S.err?':'+S.err:''}`:S.msg}</div>
+  <div class="row hand ${!tie&&S.hands[me].length?'myhand':''}">${mine}</div>
+  <div class="me" ${S.practice?'hidden':''}>${NAMES[me]}${S.free?'':` ${S.pts[me]}分`}${S.practice?'':medal(me)}</div>
+  ${tie?'':`<div class="passrow">${S.passed.includes(me)?'本輪已 Pass':''}</div>`}
   ${S.phase==='big2'?typeBar():''}
-  <div class="row hand">${acts}</div>
-  ${S.practice||S.free?'':`<div class="row">${btn('owes','欠的飲料',1)}${Object.keys(RESETS).filter(a=>a!=='redo'||S.phase==='big2'||S.phase==='roundEnd').map(a=>btn(a,armed===a?'再按一次確認'+RESETS[a]:RESETS[a],1)).join('')}${btn('save','儲存',1)}${btn('export','匯出備份',1)}<label>匯入備份 <input type="file" id="imp" accept=".json"></label></div>${showOwes?`<div class="shade"><div class="pop" role="dialog" aria-modal="true" aria-label="欠的飲料"><button class="x" data-a="closeowes" aria-label="關閉">✕</button><h2>欠的飲料</h2>${owes()}</div></div>`:''}`}`;
-  if(!S.practice&&!S.free)document.getElementById('imp').onchange=async e=>{
-    try{const x=JSON.parse(await e.target.files[0].text());if(!valid(x))throw 0;S=x;sel=[]}catch(err){S.err=S.msg='匯入失敗:這不是遊戲備份檔'}
+  <div class="row hand acts">${acts}</div>
+  ${S.practice||S.free?'':`${settings?modal('設定','closeset',`<div class="stack">${btn('owes','欠的飲料',1)}${Object.keys(RESETS).filter(a=>a!=='redo'||S.phase==='big2'||S.phase==='roundEnd').map(a=>btn(a,RESETS[a],1)).join('')}${btn('cloud','雲端存檔',1)}${btn('save','儲存',1)}${btn('export','匯出備份',1)}<label>匯入備份 <input type="file" id="imp" accept=".json"></label><div>${note}</div></div>`):''}${ask?modal('確認'+RESETS[ask]+'?','no',`<div class="row hand">${btn('no','取消',1)}${btn('yes','確認')}</div>`):''}${showOwes?`<div class="shade"><div class="pop" role="dialog" aria-modal="true" aria-label="欠的飲料"><button class="x" data-a="closeowes" aria-label="關閉">✕</button><h2>欠的飲料</h2>${owes()}</div></div>`:''}${cloudBox()}`}`;
+  if(settings&&!S.practice&&!S.free)document.getElementById('imp').onchange=async e=>{
+    try{const x=JSON.parse(await e.target.files[0].text());if(!valid(x))throw 0;S=x;sel=[];settings=false}catch(err){S.err=S.msg='匯入失敗:這不是遊戲備份檔'}
     update();
   };
 }
@@ -349,6 +364,7 @@ const RULES=[
 ['計分','每局第 1 名到第 4 名得 1 到 4 分。四局後分數最低者贏、最高者輸,輸家欠贏家一杯。'],
 ['21點加賽','第一名或最後一名同分時進行,先拿 4 勝(爭最後時,最後達到的人輸)。14 點以下必須補牌,A 自動算 1 或 11。第一張是暗牌,其他是明牌。'],
 ['過五關','5 張沒爆就勝過任何點數;兩人以上過五關算平手。最大點數平手或全爆,沒人得勝場。']];
+const modal=(title,close,body)=>`<div class="shade"><div class="pop" role="dialog" aria-modal="true" aria-label="${title}"><button class="x" data-a="${close}" aria-label="關閉">✕</button><h2>${title}</h2>${body}</div></div>`;
 function render(){
   if(screen==='game')return renderGame();
   const back=go('home','回主選單',1);
@@ -367,10 +383,43 @@ function render(){
 const SB_URL='https://cxyrxgupppzjtteejfnc.supabase.co', SB_KEY='sb_publishable_YIJU4BwOf5s5ueFSnn96sQ_g4FNhC7t';
 let net=null,netMsg='',db=null,me=0,local=null;
 const send=o=>net.ch.send({type:'broadcast',event:'m',payload:o});
-const isHuman=q=>net?net.humans.includes(q):q===0;
+const isHuman=q=>net?net.humans.includes(q)&&!net.away.includes(q):q===0;
 function leave(msg=''){
-  if(net){if(net.host)send({type:'end'});db.removeChannel(net.ch);net=null;NAMES.splice(0,4,...local);me=0;S=main}
+  forget();
+  if(net){send(net.host?{type:'end'}:{type:'bye',from:net.id});db.removeChannel(net.ch);net=null;NAMES.splice(0,4,...local);me=0;S=main}
   netMsg=msg;
+}
+const RKEY='sushe-big2-room', LIMIT=75000;
+const forget=()=>{try{sessionStorage.removeItem(RKEY)}catch(e){}};
+function remember(){ // 同一分頁重新整理後可接回
+  if(!net)return;
+  const {code,host,id,name,draw,humans,seats,players,started}=net;
+  try{sessionStorage.setItem(RKEY,JSON.stringify({code,host,id,name,draw,humans,seats,players,started,local,NAMES,S:host&&started?S:null}))}catch(e){}
+}
+const CKEY='sushe-big2-cloud';
+let cloud=null; // null=關閉;字串=視窗裡的訊息
+const myCode=()=>{try{return localStorage.getItem(CKEY)||''}catch(e){return ''}};
+const cloudBox=()=>cloud===null?'':`<div class="shade"><div class="pop" role="dialog" aria-modal="true" aria-label="雲端存檔"><button class="x" data-a="cloudclose" aria-label="關閉">✕</button><h2>雲端存檔</h2><div>我的存檔代碼:<b>${myCode()||'還沒有'}</b></div>${btn('up','上傳目前進度')}<div style="margin-top:12px"><input id="cc" maxlength="8" placeholder="輸入 8 碼代碼" autocapitalize="off"> ${btn('down','讀取')}</div><p>${cloud}</p></div></div>`;
+async function cloudRun(up){
+  if(!window.supabase){cloud='連線元件載入失敗';return update()}
+  db=db||window.supabase.createClient(SB_URL,SB_KEY);
+  const abc='23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+  const code=up?myCode()||[...crypto.getRandomValues(new Uint32Array(8))].map(n=>abc[n%abc.length]).join(''):document.getElementById('cc').value.trim();
+  if(code.length!==8){cloud='代碼要 8 碼';return update()}
+  const game=main; cloud='處理中…';update();
+  try{
+    const {data,error}=await db.rpc(up?'big2_save':'big2_load',up?{p_code:code,p_data:{S:game,names:NAMES}}:{p_code:code});
+    if(error)throw error;
+    if(screen!=='game'||S!==game||cloud===null)return; // 使用者已經離開
+    if(!up){
+      if(!data||!valid(data.S))throw {message:'找不到這個代碼'};
+      S=main=data.S;sel=[];NAMES.splice(0,4,...data.names.map(clean));
+      try{localStorage.setItem(NKEY,JSON.stringify(NAMES))}catch(e){}
+    }
+    try{localStorage.setItem(CKEY,code)}catch(e){}
+    cloud=up?'已上傳':'已讀取';
+  }catch(e){cloud='失敗:'+clean(e.message||'網路錯誤')}
+  if(screen==='game')update();
 }
 function connect(host){
   const name=clean(document.getElementById('mn').value);
@@ -378,27 +427,68 @@ function connect(host){
   const code=host?[...crypto.getRandomValues(new Uint32Array(5))].map(n=>abc[n%62]).join(''):document.getElementById('mc').value.trim();
   if(!window.supabase)return netMsg='連線元件載入失敗,請檢查網路';
   if(!name||code.length!==5)return netMsg='請輸入名字'+(host?'':'和 5 碼代碼');
-  db=db||window.supabase.createClient(SB_URL,SB_KEY);
   const id=String(crypto.getRandomValues(new Uint32Array(2)).join('-'));
-  local=[...NAMES];netMsg='';screen='lobby';
-  const n=net={code,host,id,name,draw:'',humans:[],seats:{},players:host?[{id,name}]:[],ch:db.channel('big2-'+code)};
+  local=[...NAMES];
+  open({code,host,id,name,draw:'',humans:[],seats:{},players:host?[{id,name}]:[]});
+}
+function open(rec){
+  db=db||window.supabase.createClient(SB_URL,SB_KEY);
+  netMsg='';screen='lobby';
+  const n=net={...rec,away:[],seen:{},players:rec.host?rec.players:[],ch:db.channel('big2-'+rec.code)};
+  Object.values(n.seats).forEach(q=>n.seen[q]=Date.now());
+  const fail=msg=>{leave(msg);screen='multi';update()};
   n.ch.on('broadcast',{event:'m'},e=>{if(net===n)recv(e.payload)}).subscribe(st=>{
     if(net!==n)return;
-    if(st==='SUBSCRIBED'&&!host){send({type:'join',from:id,name});setTimeout(()=>{if(net===n&&!n.players.length){leave('找不到房間');screen='multi';update()}},6000)}
-    if(st==='CHANNEL_ERROR'){leave('連線失敗');screen='multi';update()}
+    if(st==='SUBSCRIBED'){
+      if(n.ready&&netMsg){netMsg='';update()}
+      n.ready=true;
+      if(n.host)return sync();
+      send({type:'join',from:n.id,name:n.name});
+      setTimeout(()=>{if(net===n&&!n.players.length)fail('找不到房間')},6000);
+    }
+    if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'){
+      if(!n.ready)fail('連線失敗');else{netMsg='連線中斷,正在重連…';update()}
+    }
   });
 }
+/* 房主:太久沒消息的座位交給 bot */
+function checkAway(){
+  const away=Object.values(net.seats).filter(q=>q!==me&&Date.now()-net.seen[q]>LIMIT);
+  if(String(away)!==String(net.away)){net.away=away;update()}
+}
+function back(q){net.seen[q]=Date.now();if(net.away.includes(q))checkAway()}
+function restore(){
+  let r;try{r=JSON.parse(sessionStorage.getItem(RKEY))}catch(e){}
+  if(!r?.code||!window.supabase)return;
+  local=r.local;
+  if(r.host){NAMES.splice(0,4,...r.NAMES);if(r.started){S=r.S;me=r.seats[r.id]}}
+  open(r);
+  if(r.host&&r.started)screen='game';
+}
+setInterval(()=>{
+  if(!net)return;
+  if(!net.host)send({type:'ping',from:net.id});else if(net.started)checkAway();
+},5000);
+window.addEventListener?.('pagehide',()=>{if(net&&!net.host)send({type:'bye',from:net.id})});
 function recv(m){
   if(net.host){
-    if(m.type==='join'){
+    const seat=net.seats[m.from];
+    if(m.type==='ping'){if(seat!==undefined)back(seat);return}
+    if(m.type==='bye'&&net.started){if(seat!==undefined)net.seen[seat]=Date.now()-LIMIT+8000;return} // 8 秒內回來就不代打
+    if(m.type==='bye'){net.players=net.players.filter(p=>p.id!==m.from);send({type:'lobby',players:net.players});update()}
+    else if(m.type==='join'){
       const name=clean(m.name);
+      // 關掉分頁的人用原本名字回來,接回代打中的座位
+      const old=net.started&&Object.entries(net.seats).find(([id,q])=>id!==net.id&&NAMES[q]===name&&net.away.includes(q));
+      if(old){delete net.seats[old[0]];net.seats[m.from]=old[1];net.players.find(p=>p.id===old[0]).id=m.from}
+      if(net.players.some(p=>p.id===m.from)){send({to:m.from,type:'lobby',players:net.players});if(net.started)back(net.seats[m.from]);return sync()}
       const why=net.started?'遊戲已經開始':net.players.length>=4?'房間已滿':!name||net.players.some(p=>p.name===name)?'名字重複,換一個':'';
       if(why)return send({to:m.from,type:'reject',why});
       net.players.push({id:m.from,name});send({type:'lobby',players:net.players});update();
-    }else if(m.type==='act'&&net.started&&m.from in net.seats){
+    }else if(m.type==='act'&&net.started&&!paused&&m.from in net.seats){
       const q=net.seats[m.from],a=m.a||{},c=a.cards||[];
       if(!['play','pass','hit','stand'].includes(a.type)||new Set(c).size!==c.length||(a.type==='play'&&!c.every(x=>S.hands[q].includes(x))))return;
-      apply(S,q,a);S.errSeat=q;update();
+      back(q);apply(S,q,a);S.errSeat=q;update();
     }
     return;
   }
@@ -406,7 +496,7 @@ function recv(m){
   if(m.type==='reject'||m.type==='end'){const why=m.why||'房主離開了';leave(why);screen='multi';update()}
   else if(m.type==='lobby'&&m.players.some(p=>p.id===net.id)){net.players=m.players;update()}
   else if(m.type==='state'){
-    me=m.me;NAMES.splice(0,4,...m.names.map(clean));net.draw=clean(m.draw);S=m.s;screen='game';
+    me=m.me;NAMES.splice(0,4,...m.names.map(clean));net.draw=clean(m.draw);net.away=m.away;S=m.s;remain=S.left;paused=!!S.paused;last=Date.now();screen='game';
     sel=sel.filter(c=>S.hands[me].includes(c));update();
   }
 }
@@ -416,7 +506,7 @@ function startMulti(){
   local.slice(1).concat('Bot A','Bot B','Bot C').forEach(n=>{if(list.length<4&&!used.includes(n)){list.push({name:n});used.push(n)}});
   const d=fresh(), val=c=>((rk(c)+2)%13+1)*4+(c&3);
   const order=list.map((p,i)=>({...p,c:d[i]})).sort((a,b)=>val(b.c)-val(a.c));
-  order.forEach((p,i)=>{NAMES[i]=p.name;if(p.id){net.seats[p.id]=i;net.humans.push(i)}});
+  order.forEach((p,i)=>{NAMES[i]=p.name;if(p.id){net.seats[p.id]=i;net.humans.push(i);net.seen[i]=Date.now()}});
   net.draw='座位抽牌 '+order.map(p=>p.name+' '+SUIT[p.c&3]+RANK[rk(p.c)]).join(', ');
   net.started=true;me=net.seats[net.id];S=newMatch([]);S.multi=true;screen='game';
 }
@@ -427,15 +517,16 @@ function redact(p){
   x.deck=x.deck.map(()=>null);
   if(x.tie&&x.tie.hands&&x.phase!=='handEnd')for(const q in x.tie.hands)if(+q!==p)x.tie.hands[q][0]=null;
   if(x.errSeat!==p)x.err='';
+  x.left=remain;x.paused=paused;
   return x;
 }
 function sync(){
   if(net&&net.host&&net.started)for(const [id,q] of Object.entries(net.seats))
-    if(id!==net.id)send({to:id,type:'state',s:redact(q),me:q,names:NAMES,draw:net.draw});
+    if(id!==net.id)send({to:id,type:'state',s:redact(q),me:q,names:NAMES,draw:net.draw,away:net.away});
 }
 function nav(to){
   if(screen==='game'&&!S.practice&&!S.free&&!S.multi)main=S;
-  clearTimeout(timer);sel=[];armed=null;showOwes=false;
+  clearTimeout(timer);sel=[];settings=false;ask=null;showOwes=false;cloud=null;paused=false;turnKey='';remain=null;
   if(to==='home')leave();
   if(to==='mp_create'||to==='mp_join')connect(to==='mp_create');
   else if(to==='mp_start')startMulti();
@@ -451,15 +542,33 @@ function nav(to){
   else screen=to;
   update();
 }
+const TURN=25000;
+let paused=false,note='',remain=null,turnKey='',last=Date.now();
+const cdText=()=>remain===null?'':`⏱ ${Math.max(0,Math.ceil(remain/1000))} 秒`;
+function setClock(){
+  const on=screen==='game'&&(S.phase==='tie'||(S.phase==='big2'&&!S.first))&&isHuman(S.turn);
+  const key=on?JSON.stringify([S.phase,S.round,S.turn,S.table&&S.table.c,S.hands&&S.hands.map(h=>h.length),S.tie&&[S.tie.n,S.tie.hands]]):'';
+  if(key!==turnKey){turnKey=key;remain=on?TURN:null;last=Date.now()}
+}
+function tick(){
+  const now=Date.now(),dt=now-last;last=now;
+  if(remain===null||screen!=='game')return;
+  if(paused||(!net&&(settings||ask||showOwes||cloud!==null)))return; // 單人:開視窗時停錶
+  remain-=dt;
+  const el=document.getElementById('cd');if(el)el.textContent=cdText();
+  if(remain<=0&&(!net||net.host)){remain=null;turnKey='';if(S.turn===me)sel=[];apply(S,S.turn,{type:'timeout'});update()}
+}
+setInterval(tick,500);
 function update(){
   clearTimeout(timer);
   document.getElementById('app').className=net?(net.host?'multi':'multi guest'):'';
-  if(screen!=='game')return render();
+  if(screen!=='game'){remember();return render()}
   save();
+  if(!net||net.host)setClock();
   if(S.phase==='big2'&&S.turn===me&&!S.table&&!sel.length)sel=[...(choices('單張')[0]||[])];
-  render();sync();
+  render();sync();remember();
   if(net&&!net.host)return;
-  if(!editing&&!showOwes&&(S.phase==='big2'||S.phase==='tie')&&!isHuman(S.turn))
+  if(!editing&&!showOwes&&!settings&&!ask&&cloud===null&&!paused&&(S.phase==='big2'||S.phase==='tie')&&!isHuman(S.turn))
     timer=setTimeout(()=>{const p=S.turn;apply(S,p,S.phase==='big2'?botBig2(view(S,p)):bot21(view(S,p)));update()},2000);
 }
 document.getElementById('app').onclick=e=>{
@@ -472,16 +581,27 @@ document.getElementById('app').onclick=e=>{
     return render();
   }
   const a=b.dataset.a;
-  if(showOwes){if(a==='closeowes'){showOwes=false;update()}return}
+  if(a==='cloud'){cloud='';clearTimeout(timer);return render()}
+  if(cloud!==null){if(a==='cloudclose'){cloud=null;settings=true;render()}else if(a==='up'||a==='down')cloudRun(a==='up');return}
+  if(showOwes){if(a==='closeowes'){showOwes=false;settings=true;render()}return}
+  if(ask){
+    if(a==='yes'){apply(S,me,{type:ask});if(ask!=='clear')sel=[];ask=null;update()}
+    else if(a==='no'){ask=null;settings=true;render()}
+    return;
+  }
+  if(a==='pause'){paused=true;return update()}
+  if(paused){if(a==='resume'){paused=false;update()}return}
+  if(a==='settings'){note='';settings=true;clearTimeout(timer);return render()}
+  if(settings){
+    if(a==='closeset'){settings=false;return update()}
+    if(RESETS[a]){settings=false;ask=a;return render()}
+    if(a==='save'){note=save()?'已儲存':'儲存失敗,請用匯出備份';return render()}
+    if(a!=='export')settings=false;
+  }
   if(a==='owes'){showOwes=true;clearTimeout(timer);return render()}
   
   
-  if(RESETS[a]){
-    if(armed!==a){armed=a;return render()}
-    armed=null;apply(S,0,{type:a});if(a!=='clear')sel=[];return update();
-  }
-  armed=null;
-  if(a==='save'){const ok=save();if(S.phase==='big2'||S.phase==='tie')S.err=ok?'已儲存':'儲存失敗,請用匯出備份';else S.msg=ok?'已儲存':'儲存失敗,請用匯出備份';return render()}
+  if(a==='save'){const ok=save();if(S.phase==='big2'||S.phase==='tie')S.err=ok?'已儲存':'儲存失敗,請用匯出備份';else S.msg=ok?'已儲存':'儲存失敗,請用匯出備份';return update()}
   if(a==='export'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));l.download='big2-save.json';l.click();return}
   if(net&&!net.host){send({type:'act',from:net.id,a:{type:a,cards:[...sel]}});if(a==='pass')sel=[];return}
   const n=S.hands?.[me].length;S.errSeat=me;
@@ -489,6 +609,7 @@ document.getElementById('app').onclick=e=>{
   if(S.hands?.[me].length!==n||a==='next'||a==='pass')sel=[];
   update();
 };
+restore();
 update();
 </script>
 </body>
