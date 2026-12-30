@@ -123,12 +123,12 @@ function recv(m){
 /* 抽牌決定座位:K 最大、A 最小,同點比花色 */
 function startMulti(){
   const list=[...net.players], used=list.map(p=>p.name);
-  local.slice(1).concat('Bot A','Bot B','Bot C').forEach(n=>{if(list.length<4&&!used.includes(n)){list.push({name:n});used.push(n)}});
+  local.slice(1).concat('Bot A','Bot B','Bot C').forEach(n=>{if(list.length<4&&!used.includes(n)){list.push({name:n,slot:list.length-net.players.length+1});used.push(n)}});
   const d=fresh(), val=c=>((rk(c)+2)%13+1)*4+(c&3);
   const order=list.map((p,i)=>({...p,c:d[i]})).sort((a,b)=>val(b.c)-val(a.c));
   order.forEach((p,i)=>{NAMES[i]=p.name;if(p.id){net.seats[p.id]=i;net.humans.push(i);net.seen[i]=Date.now()}});
   net.draw='座位抽牌 '+order.map(p=>p.name+' '+SUIT[p.c&3]+RANK[rk(p.c)]).join(', ');
-  net.started=true;me=net.seats[net.id];S=newMatch([]);S.multi=true;screen='game';
+  net.started=true;me=net.seats[net.id];S=newMatch([]);S.multi=true;S.levels=order.map(p=>p.id?null:levels[p.slot]);screen='game';
 }
 /* 每位玩家只收到自己該看到的牌 */
 function redact(p){

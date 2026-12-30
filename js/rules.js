@@ -7,10 +7,12 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a
 const fresh=()=>shuffle([...Array(52).keys()]);
 const STRAIGHTS=[[11,12,0,1,2],...[0,1,2,3,4,5,6,7].map(i=>[i,i+1,i+2,i+3,i+4]),[12,0,1,2,3]];
 
+const isLong=h=>h.length===13&&new Set(h.map(rk)).size===13; // 一條龍:3 到 2 各一張
 function kind(cs){
   const c=[...cs].sort((a,b)=>a-b), n=c.length, m={};
   c.forEach(x=>m[rk(x)]=(m[rk(x)]||0)+1);
   const rs=Object.keys(m).map(Number);
+  if(isLong(c)) return {t:'一條龍',v:c[12]};
   if(n===1) return {t:'單張',v:c[0]};
   if(n===2) return rs.length===1?{t:'對子',v:c[1]}:null;
   if(n!==5) return null;
@@ -20,7 +22,7 @@ function kind(cs){
   const key=c.find(x=>rk(x)===(STRAIGHTS[i].includes(12)?12:STRAIGHTS[i][4]));
   return {t:c.every(x=>(x&3)===(c[0]&3))?'同花順':'順子',v:i*4+(key&3)};
 }
-const bomb=k=>k.t==='同花順'?2:k.t==='鐵支'?1:0;
+const bomb=k=>k.t==='一條龍'?3:k.t==='同花順'?2:k.t==='鐵支'?1:0;
 const beats=(a,b)=>a.t===b.t?a.v>b.v:bomb(a)>bomb(b);
 
 function deal(S){
@@ -125,6 +127,7 @@ function apply(S,p,a){
       S.passed.push(p);fx(S,'pass');S.msg=`${NAMES[p]} pass`;return advance(S);
     }
     const k=kind(a.cards||[]);
+    if(isLong(S.hands[p])&&k?.t!=='一條龍')return S.err='你拿到一條龍,只能整副一起出';
     if(!k)return S.err=(a.cards||[]).length===4&&new Set(a.cards.map(rk)).size===1?'鐵支要再加 1 張任意牌,一次出 5 張':String((a.cards||[]).map(rk).sort((x,y)=>x-y))==='8,9,10,11,12'?'JQKA2 不算順子':'這不是合法牌型';
     if(S.first&&!a.cards.includes(0))return S.err='第一手要包含梅花3';
     if(S.table&&!beats(k,S.table.k))return S.err='壓不過桌上的牌';
@@ -132,7 +135,7 @@ function apply(S,p,a){
     S.played.push(...a.cards);S.first=false;S.table={c:[...a.cards].sort((x,y)=>x-y),k,by:p};
     S.msg=`${NAMES[p]}出了${k.t}`;S.prev=S.table;(S.last||={})[p]=S.table;
     fx(S,k.t);
-    if(!S.hands[p].length){S.done.push(p);fx(S,S.done.length===1?'first':'second')}
+    if(!S.hands[p].length){S.done.push(p);if(k.t!=='一條龍')fx(S,S.done.length===1?'first':'second')}
     if(S.done.length===3){
       S.done.push(seats.find(x=>!S.done.includes(x)));
       S.done.forEach((x,i)=>S.pts[x]+=i+1);S.phase='roundEnd';

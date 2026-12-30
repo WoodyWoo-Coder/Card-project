@@ -31,7 +31,7 @@ function seq(c){
 function shown(p){
   const x=(S.last||{})[p];
   if(!x||x==='pass')return '';
-  return `<div class="row mini ${S.table&&S.table.by===p?'beat':''}">${seq(x.c).map(c=>card(c)).join('')}</div>`;
+  return `<div class="row mini ${x.c.length>5?'big':''} ${S.table&&S.table.by===p?'beat':''}">${seq(x.c).map(c=>card(c)).join('')}</div>`;
 }
 const TYPES=['單張','對子','葫蘆','順子','鐵支','同花順'];
 /* 某牌型現在能出的組合,由小到大,每種大小只留一組 */
@@ -54,7 +54,8 @@ function canPlay(){
 function typeBar(){
   const now=sel.length&&kind(sel);
   const have=new Set(moves(S.hands[me]).map(c=>kind(c).t));
-  return `<div class="types">${TYPES.map(t=>`<button class="act type ${have.has(t)?'have':''} ${now&&now.t===t?'on':''}" data-t="${t}" ${choices(t).length?'':'disabled'}>${t}</button>`).join('')}</div>`;
+  const types=isLong(S.hands[me])?['一條龍']:TYPES;
+  return `<div class="types">${types.map(t=>`<button class="act type ${have.has(t)?'have':''} ${now&&now.t===t?'on':''}" data-t="${t}" ${choices(t).length?'':'disabled'}>${t}</button>`).join('')}</div>`;
 }
 /* 頭像:原創圖案;放 pics/p0.png(你)~p3.png 可換成自己的圖 */
 const svg=b=>`<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2b3a52"/>${b}</svg>`;
@@ -64,6 +65,10 @@ const FACES=[person,
   svg('<path d="M20 2v8" stroke="#fff" stroke-width="1.5"/><circle cx="20" cy="23" r="13" fill="#c0182b"/><circle cx="20" cy="23" r="9" fill="#E1C9A1"/><path d="M15 21h2M23 21h2M16 26q4 4 8 0" stroke="#222" stroke-width="2" fill="none"/>'),
   svg('<path d="M9 8l8 6h6l8-6v17a11 10 0 0 1-22 0z" fill="#e59a45"/><path d="M14 21h3M23 21h3M18 27q2 2 4 0M6 25h8M26 25h8" stroke="#222" stroke-width="1.6" fill="none"/>')];
 const PICS={};
+let levels=[0,2,2,2]; // 三個 bot 的難度
+try{const x=JSON.parse(localStorage.getItem('sushe-big2-levels'));if(Array.isArray(x))levels=[0,1,2,3].map(i=>i?([1,2,3].includes(x[i])?x[i]:2):0)}catch(e){}
+const stars=n=>'★'.repeat(n)+'☆'.repeat(3-n);
+const botStars=p=>S.levels&&S.levels[p]?` <small style="color:#E1C9A1;white-space:nowrap">${stars(S.levels[p])}</small>`:'';
 if(window.Image)[0,1,2,3].forEach(i=>{const m=new window.Image();m.onload=()=>PICS[i]=m.src;m.src=`pics/p${i}.png`});
 const avatar=p=>`<span class="ava">${net?person:PICS[p]?`<img src="${PICS[p]}" alt="">`:FACES[p]}</span>`;
 let lastTable='',dealt='',partied='';
@@ -75,7 +80,7 @@ function party(){ // 贏的特效
 }
 function renderGame(){
   const tie=S.phase==='tie'||S.phase==='handEnd'||(S.practice&&S.phase==='matchEnd'), T=S.tie, playing=S.phase==='big2'||S.phase==='tie';
-  const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}">${avatar(p)}<br><b>${NAMES[p]}</b>${net&&net.away.includes(p)?'(bot 代打)':''} ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
+  const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}">${avatar(p)}<br><b>${NAMES[p]}</b>${botStars(p)}${net&&net.away.includes(p)?'(bot 代打)':''} ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
     tie?(T.hands[p]?`勝 ${T.wins[p]}<div class="row">${T.hands[p].map((c,i)=>card(i||S.phase==='handEnd'?c:null)).join('')}</div>`:'觀戰')
     :S.phase==='roundEnd'&&S.done[3]===p?`<div class="row left">${S.hands[p].map(c=>card(c)).join('')}</div>`
     :`<div class="backs">${'<i class="back"></i>'.repeat(S.hands[p].length)}${medal(p)}</div><div class="passrow">${S.passed.includes(p)?'本輪已 Pass':''}</div><div class="lastrow">${shown(p)}</div>`}</div>`;
@@ -98,7 +103,7 @@ function renderGame(){
   <div class="row top">${go('home','回主選單')}<span>${netMsg?netMsg+' ':''}${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span><button class="act sub gear" data-a="settings">⚙ 設定</button>${net&&!net.host?'':'<button class="act sub" data-a="pause">⏸ 暫停</button>'}</div>
   ${paused?`<div class="shade"><div class="pop"><h2>已暫停</h2>${net&&!net.host?`<p>等房主按繼續</p>${go('home','離開房間',1)}`:btn('resume','繼續')}</div></div>`:''}
   <div class="ring ${deal}">${[1,2,3].map(d=>`<div class="at${d}">${seat((me+d)%4)}</div>`).join('')}
-  <div class="table">${tie?`牌堆剩 ${S.deck.length} 張`:S.table?`<div class="row hand ${fly}">${seq(S.table.c).map(c=>card(c)).join('')}</div>`:''}</div></div>
+  <div class="table">${tie?`牌堆剩 ${S.deck.length} 張`:S.table?`<div class="row hand ${fly} ${S.table.c.length>5?'big':''}">${seq(S.table.c).map(c=>card(c)).join('')}</div>`:''}</div></div>
   <div class="msg" role="status">${playing?`${tie&&S.say?S.say+'。':''}輪到 ${NAMES[S.turn]} <span id="cd">${cdText()}</span>${S.phase==='big2'&&!S.table?'(自由出牌)':''}${S.err?':'+S.err:''}`:S.msg}</div>
   <div class="row hand ${!tie&&S.hands[me].length?'myhand':''} ${deal}">${mine}</div>
   <div class="me" ${S.practice?'hidden':''}>${avatar(me)} ${NAMES[me]}${S.free?'':` ${S.pts[me]}分`}${S.practice?'':medal(me)}</div>
@@ -118,6 +123,7 @@ const RULES=[
 ['牌型','單張、對子、葫蘆(3+2)、順子、鐵支(4+1)、同花順。沒有三條和同花。鐵支、同花順可壓任何牌型,同花順大於鐵支。'],
 ['順子','A2345 最小,接著 34567 到 10JQKA,23456 最大。JQKA2 不行。'],
 ['Pass','Pass 之後,同一輪不能再出。有人出完,下一家自由出牌。'],
+['一條龍','3 到 2 各一張(13 張),壓過所有牌型;拿到的人只能整副出。'],
 ['四張 2','有人拿到四張 2 就重新發牌。'],
 ['計分','每局第 1 名到第 4 名得 1 到 4 分。四局後分數最低者贏、最高者輸,輸家欠贏家一杯。'],
 ['21點加賽','第一名或最後一名同分時進行,先拿 4 勝(爭最後時,最後達到的人輸)。14 點以下必須補牌,A 自動算 1 或 11。第一張是暗牌,其他是明牌。'],
@@ -130,9 +136,9 @@ function render(){
     home:go('big2','大老二')+go('p21','二十一點練習')+go('free','大老二練習(不計分)')+go('rules','遊戲說明')+go('sound','聲音設定',1),
     sound:audioPanel()+back,
     big2:go('single','單人遊戲')+go('multi','多人連線')+back,
-    names:'<p>幫大家取名字(開始後,離開前不能改)</p>'+NAMES.map((n,i)=>`<label>${i?'Bot '+i:'你'} <input id="n${i}" value="${n}" maxlength="8"></label>`).join('')+go('start','開始')+back,
+    names:'<p>幫大家取名字(開始後,離開前不能改)</p>'+NAMES.map((n,i)=>`<label>${i?'Bot '+i:'你'} <input id="n${i}" value="${n}" maxlength="8"></label>`).join('')+'<p>bot 難度(點一下切換)</p>'+[1,2,3].map(i=>go('lv'+i,`Bot ${i} ${stars(levels[i])}`,1)).join('')+`<p>總難度 ★ ${levels[1]+levels[2]+levels[3]}/9</p>`+go('start','開始')+back,
     multi:`<input id="mn" placeholder="你的名字" maxlength="8">${go('mp_create','開房間')}<input id="mc" placeholder="5 碼代碼" maxlength="5" autocapitalize="off">${go('mp_join','加入房間')}<p>${netMsg}</p>`+back,
-    lobby:net?`<p>房間代碼</p><h1>${net.code}</h1><p>${net.players.map(p=>p.name).join('、')||'連線中…'}</p>${net.host?go('mp_start','抽座位開始(空位由 bot 補)'):'<p>等房主開始</p>'}`+back:'',
+    lobby:net?`<p>房間代碼</p><h1>${net.code}</h1><p>${net.players.map(p=>p.name).join('、')||'連線中…'}</p>${net.host?'<p>空位 bot 的難度</p>'+[1,2,3].map(i=>go('lv'+i,`Bot ${i} ${stars(levels[i])}`,1)).join('')+go('mp_start','抽座位開始(空位由 bot 補)'):'<p>等房主開始</p>'}`+back:'',
     p21:'<p>選對手(可多選)</p>'+[1,2,3].map(i=>go('t'+i,(pick.includes(i)?'✓ ':'')+NAMES[i],1)).join('')+go('go21','開始')+back,
     rules:'<div class="rules">'+RULES.map(([t,x])=>`<p><b>${t}</b><br>${x}</p>`).join('')+'</div>'+back
   }[screen];

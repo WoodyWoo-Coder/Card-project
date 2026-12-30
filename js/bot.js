@@ -1,13 +1,14 @@
 "use strict";
 /* ========== 2. Bot(只拿得到 view:自己的牌 + 公開資訊) ========== */
 function view(S,p){ // bot 的視角
-  if(S.phase==='big2')return {p,passed:[...S.passed],played:[...S.played],hand:[...S.hands[p]],table:S.table,first:S.first,counts:S.hands.map(h=>h.length)};
+  if(S.phase==='big2')return {p,level:(S.levels&&S.levels[p])||2,passed:[...S.passed],played:[...S.played],hand:[...S.hands[p]],table:S.table,first:S.first,counts:S.hands.map(h=>h.length)};
   const T=S.tie, up={};
   T.order.forEach(q=>up[q]=q===p?T.hands[q]:T.hands[q].slice(1));
   const hidden=T.order.filter(q=>q!==p).map(q=>T.hands[q][0]);
   return {p,up,order:T.order,i:T.i,unseen:shuffle(S.deck.concat(hidden))}; // 順序打亂,不偷看
 }
 function moves(h){
+  if(isLong(h))return [[...h]];
   const out=h.map(c=>[c]), by=RANK.map((_,r)=>h.filter(c=>rk(c)===r));
   const pairs=[];by.forEach(g=>g.forEach((a,i)=>g.slice(i+1).forEach(b=>pairs.push([a,b]))));
   out.push(...pairs);
@@ -63,7 +64,7 @@ function rollout(g,me){
   return 4;
 }
 function search(v,fallback){
-  const seen=new Set(v.hand);v.played.forEach(c=>{if(rk(c)>=8)seen.add(c)});
+  const seen=new Set(v.hand);v.played.forEach(c=>{if(rk(c)>=memo0(v))seen.add(c)});
   const pool=[...Array(52).keys()].filter(c=>!seen.has(c));
   const uniq=new Set();
   let cand=moves(v.hand).filter(c=>{
@@ -74,9 +75,9 @@ function search(v,fallback){
   if(cand.length>24)cand=cand.sort((a,b)=>b.length-a.length).slice(0,24);
   if(v.table)cand.push(null);
   if(fallback&&!cand.some(c=>String(c)===String(fallback)))cand.push(fallback);
-  const sum=cand.map(()=>0),done=v.counts.filter(n=>!n).length,N=60,t0=Date.now();
+  const sum=cand.map(()=>0),done=v.counts.filter(n=>!n).length,N=v.level===3?200:60,t0=Date.now();
   let n=0;
-  for(;n<N&&(n<12||Date.now()-t0<900);n++){
+  for(;n<N&&(n<12||Date.now()-t0<BUDGET*(v.level===3?1.6:1));n++){
     const d=shuffle([...pool]),hands=v.counts.map((k,i)=>i===v.p?v.hand:d.splice(0,k));
     cand.forEach((c,i)=>sum[i]+=rollout({hands:hands.slice(),table:v.table,passed:[...v.passed],turn:v.p,done,force:c},v.p));
   }
@@ -85,10 +86,22 @@ function search(v,fallback){
   if(f>=0&&sum[f]-sum[best]<n*.04)best=f; // 差不多就照原本的打法
   return cand[best];
 }
+let BUDGET=900;
+const memo0=v=>v.level===3?0:8; // ★★★ 記得所有出過的牌,★★ 只記 J 到 2
+function easy(v){ // ★:能壓就出小的,不記牌、不模擬,偶爾亂出
+  const list=moves(v.hand).map(c=>({c,k:kind(c)})).filter(m=>(!v.first||m.c.includes(0))&&(!v.table||beats(m.k,v.table.k))).sort((a,b)=>bomb(a.k)-bomb(b.k)||a.k.v-b.k.v);
+  if(!list.length||(v.table&&!isLong(v.hand)&&Math.random()<.1))return {type:'pass'};
+  let m=list.find(x=>x.c.length===v.hand.length);
+  if(!m&&!v.table){const low=list.filter(x=>x.c.includes(Math.min(...v.hand)));m=Math.random()<.5?low.find(x=>x.c.length===1):low.sort((a,b)=>b.c.length-a.c.length)[0]}
+  if(!m)m=Math.random()<.15?list[Math.random()*list.length|0]:list[0];
+  return {type:'play',cards:m.c};
+}
 function botBig2(v){
+  if(v.level===1)return easy(v);
   const a=heuristic(v);
   const low=Math.min(...v.counts.filter((n,i)=>i!==v.p&&n));
-  if(v.first||!(v.hand.length<=10&&(low<=5||v.hand.length<=6)))return a;
+  const deep=v.hand.length<=10&&(low<=5||v.hand.length<=6);
+  if(v.first||!deep)return a;
   const c=search(v,a.type==='play'?a.cards:null);
   return c?{type:'play',cards:c}:{type:'pass'};
 }
@@ -111,7 +124,7 @@ function heuristic(v){
     }).sort((a,b)=>a.score-b.score);
   // 算牌:只記得出過的 J~2,其他小牌當作可能還在外面
   const max=Math.max(...opp);let pool;const known={},memo={};
-  const safe=m=>max<m.c.length||(known[m.c]??=!(pool||=moves([...Array(52).keys()].filter(c=>!v.hand.includes(c)&&!(rk(c)>=8&&v.played.includes(c)))).map(c=>({n:c.length,k:kind(c)}))).some(x=>x.n<=max&&beats(x.k,m.k)));
+  const safe=m=>max<m.c.length||(known[m.c]??=!(pool||=moves([...Array(52).keys()].filter(c=>!v.hand.includes(c)&&!(rk(c)>=memo0(v)&&v.played.includes(c)))).map(c=>({n:c.length,k:kind(c)}))).some(x=>x.n<=max&&beats(x.k,m.k)));
   // 能不能一路出完:每次出沒人壓得過的牌,最後剩一手
   const run=h=>!h.length||!!kind(h)||(memo[h]??=moves(h).some(c=>safe({c,k:kind(c)})&&run(h.filter(x=>!c.includes(x)))));
   // 穩贏:直接出完,或先出沒人壓得過的牌,剩下剛好一手

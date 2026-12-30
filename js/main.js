@@ -5,15 +5,20 @@ function nav(to){
   if(to==='home')leave();
   if(to==='mp_create'||to==='mp_join')connect(to==='mp_create');
   else if(to==='mp_start')startMulti();
+  else if(/^lv[123]$/.test(to)){
+    if(screen==='names')NAMES.forEach((n,i)=>NAMES[i]=clean(document.getElementById('n'+i).value)||n);
+    const i=+to[2];levels[i]=levels[i]%3+1;
+    try{localStorage.setItem('sushe-big2-levels',JSON.stringify(levels))}catch(e){}
+  }
   else if(to==='single')screen='names';
   else if(to==='start'){
     NAMES.forEach((n,i)=>NAMES[i]=clean(document.getElementById('n'+i).value)||n);
     try{localStorage.setItem(NKEY,JSON.stringify(NAMES))}catch(e){}
-    S=main;screen='game';
+    S=main;S.levels=[null,...levels.slice(1)];screen='game';
   }else if(to==='p21'){pick=[1];screen='p21'}
   else if(to[0]==='t'){const i=+to[1];pick=pick.includes(i)?pick.filter(x=>x!==i):[...pick,i]}
   else if(to==='go21'){if(!pick.length)return;S=newPractice([0,...pick.sort()]);screen='game'}
-  else if(to==='free'){S=newMatch([]);S.free=true;screen='game'}
+  else if(to==='free'){S=newMatch([]);S.free=true;S.levels=[null,...levels.slice(1)];screen='game'}
   else screen=to;
   update();
 }
@@ -41,7 +46,7 @@ function update(){
   listen();
   save();
   if(!net||net.host)setClock();
-  if(S.phase==='big2'&&S.turn===me&&!S.table&&!sel.length)sel=[...(choices('單張')[0]||[])];
+  if(S.phase==='big2'&&S.turn===me&&!S.table&&!sel.length)sel=[...(choices('單張')[0]||choices('一條龍')[0]||[])];
   render();sync();remember();
   if(net&&!net.host)return;
   if(!editing&&!showOwes&&!settings&&!ask&&cloud===null&&!paused&&(S.phase==='big2'||S.phase==='tie')&&!isHuman(S.turn))
