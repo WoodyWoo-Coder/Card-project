@@ -46,3 +46,5 @@ button,input{font-family:inherit}h1,h2{font-family:"Yuji Syuku","LXGW WenKai TC"
 @media(prefers-reduced-motion:reduce){.fly,.deal .card,.deal .back{animation:none}.party{display:none}}
 /* 一條龍:13 張要換行 */
 .table .row.big,.row.mini.big{flex-wrap:wrap}.table .big .card{width:30px;height:44px;font-size:13px}.types .type:only-child{grid-column:1/-1}
+/* 語音鏡頭 */
+#media{max-width:760px;margin:auto;padding:0 10px 20px}#tiles figure{margin:0;text-align:center}#tiles video{width:90px;height:68px;object-fit:cover;border-radius:8px;background:#1F2A3A;display:block}.pop .red{color:#c0182b}
