@@ -56,9 +56,26 @@ function typeBar(){
   const have=new Set(moves(S.hands[me]).map(c=>kind(c).t));
   return `<div class="types">${TYPES.map(t=>`<button class="act type ${have.has(t)?'have':''} ${now&&now.t===t?'on':''}" data-t="${t}" ${choices(t).length?'':'disabled'}>${t}</button>`).join('')}</div>`;
 }
+/* 頭像:原創圖案;放 pics/p0.png(你)~p3.png 可換成自己的圖 */
+const svg=b=>`<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2b3a52"/>${b}</svg>`;
+const person=svg('<circle cx="20" cy="15" r="7" fill="#E1C9A1"/><path d="M7 35q3-12 13-12t13 12z" fill="#B08D57"/>');
+const FACES=[person,
+  svg('<path d="M20 9q2-8 12-5-7 1-8 7z" fill="#c0182b"/><path d="M10 34V19a10 10 0 0 1 20 0v15z" fill="#c9d1d9"/><path d="M13 20h14v4H13zM19 24h2v9h-2z" fill="#222"/>'),
+  svg('<path d="M20 2v8" stroke="#fff" stroke-width="1.5"/><circle cx="20" cy="23" r="13" fill="#c0182b"/><circle cx="20" cy="23" r="9" fill="#E1C9A1"/><path d="M15 21h2M23 21h2M16 26q4 4 8 0" stroke="#222" stroke-width="2" fill="none"/>'),
+  svg('<path d="M9 8l8 6h6l8-6v17a11 10 0 0 1-22 0z" fill="#e59a45"/><path d="M14 21h3M23 21h3M18 27q2 2 4 0M6 25h8M26 25h8" stroke="#222" stroke-width="1.6" fill="none"/>')];
+const PICS={};
+if(window.Image)[0,1,2,3].forEach(i=>{const m=new window.Image();m.onload=()=>PICS[i]=m.src;m.src=`pics/p${i}.png`});
+const avatar=p=>`<span class="ava">${net?person:PICS[p]?`<img src="${PICS[p]}" alt="">`:FACES[p]}</span>`;
+let lastTable='',dealt='',partied='';
+function party(){ // 贏的特效
+  if(!document.body||!document.createElement)return;
+  const box=document.createElement('div');box.className='party';
+  box.innerHTML=Array.from({length:40},(_,i)=>`<i style="left:${Math.random()*100}%;animation-delay:${Math.random()}s;color:${i%2?'#E1C9A1':'#e0455a'}">${'♠♥♦♣'[i%4]}</i>`).join('');
+  document.body.appendChild(box);box.onanimationend=e=>{if(e.target.parentNode===box){e.target.remove();if(!box.children.length)box.remove()}};
+}
 function renderGame(){
   const tie=S.phase==='tie'||S.phase==='handEnd'||(S.practice&&S.phase==='matchEnd'), T=S.tie, playing=S.phase==='big2'||S.phase==='tie';
-  const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}"><b>${NAMES[p]}</b>${net&&net.away.includes(p)?'(bot 代打)':''} ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
+  const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}">${avatar(p)}<br><b>${NAMES[p]}</b>${net&&net.away.includes(p)?'(bot 代打)':''} ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
     tie?(T.hands[p]?`勝 ${T.wins[p]}<div class="row">${T.hands[p].map((c,i)=>card(i||S.phase==='handEnd'?c:null)).join('')}</div>`:'觀戰')
     :S.phase==='roundEnd'&&S.done[3]===p?`<div class="row left">${S.hands[p].map(c=>card(c)).join('')}</div>`
     :`<div class="backs">${'<i class="back"></i>'.repeat(S.hands[p].length)}${medal(p)}</div><div class="passrow">${S.passed.includes(p)?'本輪已 Pass':''}</div><div class="lastrow">${shown(p)}</div>`}</div>`;
@@ -72,14 +89,19 @@ function renderGame(){
     if(S.phase==='big2'&&S.turn===me)acts=`<button class="act" data-a="play" ${canPlay()?'':'disabled'}>出牌</button>`+(S.table?btn('pass','Pass',1):'');
   }
   if(!playing)acts=btn('next',S.phase==='matchEnd'?'開新比賽':S.free?'下一局':'繼續');
+  // 只有新事件才播動畫
+  const tk=!tie&&S.table?String(S.table.c):'', fly=tk&&tk!==lastTable?`fly from${(S.table.by-me+4)%4}`:''; lastTable=tk;
+  const dk=S.phase==='big2'&&S.first?`${S.round}:${S.hands[me]}`:'', deal=dk&&dk!==dealt?'deal':''; if(dk)dealt=dk;
+  const win=S.phase==='matchEnd'&&S.winner===me?'m':!tie&&S.done&&S.done[0]===me?'r'+S.round:'';
+  if(win&&win!==partied)party(); partied=win;
   document.getElementById('app').innerHTML=`
   <div class="row top">${go('home','回主選單')}<span>${netMsg?netMsg+' ':''}${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span><button class="act sub gear" data-a="settings">⚙ 設定</button>${net&&!net.host?'':'<button class="act sub" data-a="pause">⏸ 暫停</button>'}</div>
   ${paused?`<div class="shade"><div class="pop"><h2>已暫停</h2>${net&&!net.host?`<p>等房主按繼續</p>${go('home','離開房間',1)}`:btn('resume','繼續')}</div></div>`:''}
-  <div class="opp">${[1,2,3].map(d=>seat((me+d)%4)).join('')}</div>
-  <div class="table">${tie?`牌堆剩 ${S.deck.length} 張`:S.table?`<div class="row hand">${seq(S.table.c).map(c=>card(c)).join('')}</div>`:''}</div>
+  <div class="ring ${deal}">${[1,2,3].map(d=>`<div class="at${d}">${seat((me+d)%4)}</div>`).join('')}
+  <div class="table">${tie?`牌堆剩 ${S.deck.length} 張`:S.table?`<div class="row hand ${fly}">${seq(S.table.c).map(c=>card(c)).join('')}</div>`:''}</div></div>
   <div class="msg" role="status">${playing?`${tie&&S.say?S.say+'。':''}輪到 ${NAMES[S.turn]} <span id="cd">${cdText()}</span>${S.phase==='big2'&&!S.table?'(自由出牌)':''}${S.err?':'+S.err:''}`:S.msg}</div>
-  <div class="row hand ${!tie&&S.hands[me].length?'myhand':''}">${mine}</div>
-  <div class="me" ${S.practice?'hidden':''}>${NAMES[me]}${S.free?'':` ${S.pts[me]}分`}${S.practice?'':medal(me)}</div>
+  <div class="row hand ${!tie&&S.hands[me].length?'myhand':''} ${deal}">${mine}</div>
+  <div class="me" ${S.practice?'hidden':''}>${avatar(me)} ${NAMES[me]}${S.free?'':` ${S.pts[me]}分`}${S.practice?'':medal(me)}</div>
   ${tie?'':`<div class="passrow">${S.passed.includes(me)?'本輪已 Pass':''}</div>`}
   ${S.phase==='big2'?typeBar():''}
   <div class="row hand acts">${acts}</div>
