@@ -29,7 +29,7 @@ function deal(S){
   let d;
   do{d=fresh();S.hands=seats.map(i=>d.slice(i*13,i*13+13).sort((a,b)=>a-b))}
   while(S.hands.some(h=>h.filter(c=>rk(c)===12).length===4)); // 四張2:重洗
-  Object.assign(S,{phase:'big2',table:null,passed:[],done:[],played:[],first:true,last:{},prev:null,turn:S.hands.findIndex(h=>h.includes(0))});
+  Object.assign(S,{phase:'big2',table:null,passed:[],done:[],played:[],log:[],first:true,last:{},prev:null,turn:S.hands.findIndex(h=>h.includes(0))});
   S.msg=`第 ${S.round} 局,${NAMES[S.turn]}有梅花3,先出`;
 }
 function newMatch(ledger=[]){const S={ledger,round:1,pts:[0,0,0,0],deck:[]};deal(S);return S}
@@ -124,7 +124,7 @@ function apply(S,p,a){
     if(a.type!=='pass'&&a.type!=='play')return;
     if(a.type==='pass'){
       if(!S.table)return S.err='你領出,不能 Pass';
-      S.passed.push(p);fx(S,'pass');S.msg=`${NAMES[p]} pass`;return advance(S);
+      S.passed.push(p);(S.log||=[]).push([p,0]);fx(S,'pass');S.msg=`${NAMES[p]} pass`;return advance(S);
     }
     const k=kind(a.cards||[]);
     if(isLong(S.hands[p])&&k?.t!=='一條龍')return S.err='你拿到一條龍,只能整副一起出';
@@ -132,7 +132,7 @@ function apply(S,p,a){
     if(S.first&&!a.cards.includes(0))return S.err='第一手要包含梅花3';
     if(S.table&&!beats(k,S.table.k))return S.err='壓不過桌上的牌';
     S.hands[p]=S.hands[p].filter(c=>!a.cards.includes(c));
-    S.played.push(...a.cards);S.first=false;S.table={c:[...a.cards].sort((x,y)=>x-y),k,by:p};
+    S.played.push(...a.cards);(S.log||=[]).push([p,[...a.cards]]);S.first=false;S.table={c:[...a.cards].sort((x,y)=>x-y),k,by:p};
     S.msg=`${NAMES[p]}出了${k.t}`;S.prev=S.table;(S.last||={})[p]=S.table;
     fx(S,k.t);
     if(!S.hands[p].length){S.done.push(p);if(k.t!=='一條龍')fx(S,S.done.length===1?'first':'second')}

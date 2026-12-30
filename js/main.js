@@ -1,7 +1,7 @@
 "use strict";
 function nav(to){
   if(screen==='game'&&!S.practice&&!S.free&&!S.multi)main=S;
-  clearTimeout(timer);sel=[];settings=false;ask=null;showOwes=false;cloud=null;paused=false;turnKey='';remain=null;
+  clearTimeout(timer);sel=[];settings=false;ask=null;showOwes=false;cloud=null;paused=false;logOpen=false;turnKey='';remain=null;
   if(to==='home')leave();
   if(to==='mp_create'||to==='mp_join')connect(to==='mp_create');
   else if(to==='mp_start')startMulti();
@@ -33,13 +33,14 @@ function setClock(){
 function tick(){
   const now=Date.now(),dt=now-last;last=now;
   if(remain===null||screen!=='game')return;
-  if(paused||(!net&&(settings||ask||showOwes||cloud!==null)))return; // 單人:開視窗時停錶
+  if(paused||(!net&&(logOpen||settings||ask||showOwes||cloud!==null)))return; // 單人:開視窗時停錶
   remain-=dt;
   const el=document.getElementById('cd');if(el)el.textContent=cdText();
   if(remain<=0&&(!net||net.host)){remain=null;turnKey='';if(S.turn===me)sel=[];apply(S,S.turn,{type:'timeout'});update()}
 }
 setInterval(tick,500);
 function update(){
+  mediaUI();
   clearTimeout(timer);
   document.getElementById('app').className=net?(net.host?'multi':'multi guest'):'';
   if(screen!=='game'){heard=null;remember();return render()}
@@ -49,7 +50,7 @@ function update(){
   if(S.phase==='big2'&&S.turn===me&&!S.table&&!sel.length)sel=[...(choices('單張')[0]||choices('一條龍')[0]||[])];
   render();sync();remember();
   if(net&&!net.host)return;
-  if(!editing&&!showOwes&&!settings&&!ask&&cloud===null&&!paused&&(S.phase==='big2'||S.phase==='tie')&&!isHuman(S.turn))
+  if(!editing&&!showOwes&&!settings&&!ask&&cloud===null&&!paused&&!(logOpen&&!net)&&(S.phase==='big2'||S.phase==='tie')&&!isHuman(S.turn))
     timer=setTimeout(()=>{const p=S.turn;apply(S,p,S.phase==='big2'?botBig2(view(S,p)):bot21(view(S,p)));update()},2000);
 }
 document.getElementById('app').onclick=e=>{
@@ -57,6 +58,9 @@ document.getElementById('app').onclick=e=>{
   music();
   if(b.dataset.a==='song')return nextSong();
   if(b.dataset.a==='test')return testSound();
+  if(b.dataset.a==='sort'){byType=!byType;return render()}
+  if(b.dataset.a==='log'){logOpen=true;clearTimeout(timer);return render()}
+  if(logOpen){if(b.dataset.a==='closelog'){logOpen=false;update()}return}
   if(b.dataset.go)return nav(b.dataset.go);
   if(b.dataset.c){const c=+b.dataset.c;sel=sel.includes(c)?sel.filter(x=>x!==c):[...sel,c];return render()}
   if(b.dataset.t){

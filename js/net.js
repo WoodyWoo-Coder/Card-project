@@ -5,7 +5,7 @@ let net=null,netMsg='',db=null,me=0,local=null;
 const send=o=>net.ch.send({type:'broadcast',event:'m',payload:o});
 const isHuman=q=>net?net.humans.includes(q)&&!net.away.includes(q):q===0;
 function leave(msg=''){
-  forget();
+  forget();mediaStop();
   if(net){send(net.host?{type:'end'}:{type:'bye',from:net.id});db.removeChannel(net.ch);net=null;NAMES.splice(0,4,...local);me=0;S=main}
   netMsg=msg;
 }
@@ -91,6 +91,7 @@ setInterval(()=>{
 },5000);
 window.addEventListener?.('pagehide',()=>{if(net&&!net.host)send({type:'bye',from:net.id})});
 function recv(m){
+  if(m.type==='rtc')return void rtc(m);
   if(net.host){
     const seat=net.seats[m.from];
     if(m.type==='ping'){if(seat!==undefined)back(seat);return}

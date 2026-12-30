@@ -78,6 +78,15 @@ function party(){ // 贏的特效
   box.innerHTML=Array.from({length:40},(_,i)=>`<i style="left:${Math.random()*100}%;animation-delay:${Math.random()}s;color:${i%2?'#E1C9A1':'#e0455a'}">${'♠♥♦♣'[i%4]}</i>`).join('');
   document.body.appendChild(box);box.onanimationend=e=>{if(e.target.parentNode===box){e.target.remove();if(!box.children.length)box.remove()}};
 }
+let logOpen=false,byType=false;
+function arrange(h){ // 理牌:順子先抽出來,再依同點張數
+  if(!byType)return h;
+  let left=[...h],out=[],m;
+  while((m=moves(left).find(c=>/順/.test(kind(c).t)))){out.push(...m);left=left.filter(c=>!m.includes(c))}
+  const n=c=>left.filter(x=>rk(x)===rk(c)).length;
+  return out.concat(left.sort((a,b)=>n(b)-n(a)||a-b));
+}
+const logList=()=>(S.log||[]).slice().reverse().map(([p,c])=>`<div class="row"><b>${NAMES[p]}</b>${c?seq(c).map(x=>`<span class="${(x&3)==1||(x&3)==2?'red':''}">${SUIT[x&3]}${RANK[rk(x)]}</span>`).join(' '):'Pass'}</div>`).join('')||'還沒有人出牌';
 function renderGame(){
   const tie=S.phase==='tie'||S.phase==='handEnd'||(S.practice&&S.phase==='matchEnd'), T=S.tie, playing=S.phase==='big2'||S.phase==='tie';
   const seat=p=>`<div class="seat ${playing&&S.turn===p?'now':''}">${avatar(p)}<br><b>${NAMES[p]}</b>${botStars(p)}${net&&net.away.includes(p)?'(bot 代打)':''} ${S.practice||S.free?'':S.pts[p]+'分'}<br>${
@@ -90,7 +99,7 @@ function renderGame(){
     if(h)mine=h.map((c,i)=>`<span class="${i?'seen':''}">${card(c)}</span>`).join('')+`<b>${total(h)} 點,勝 ${T.wins[me]}</b><small style="width:100%;text-align:center">發光的牌,對手看得到</small>`;
     if(S.phase==='tie'&&S.turn===me)acts=(over(h)?'':btn('hit','補牌'))+(total(h)>14||over(h)?btn('stand','我不要'):'');
   }else{
-    mine=S.hands[me].length?S.hands[me].map(c=>card(c,true)).join(''):shown(me);
+    mine=S.hands[me].length?arrange(S.hands[me]).map(c=>card(c,true)).join(''):shown(me);
     if(S.phase==='big2'&&S.turn===me)acts=`<button class="act" data-a="play" ${canPlay()?'':'disabled'}>出牌</button>`+(S.table?btn('pass','Pass',1):'');
   }
   if(!playing)acts=btn('next',S.phase==='matchEnd'?'開新比賽':S.free?'下一局':'繼續');
@@ -100,7 +109,7 @@ function renderGame(){
   const win=S.phase==='matchEnd'&&S.winner===me?'m':!tie&&S.done&&S.done[0]===me?'r'+S.round:'';
   if(win&&win!==partied)party(); partied=win;
   document.getElementById('app').innerHTML=`
-  <div class="row top">${go('home','回主選單')}<span>${netMsg?netMsg+' ':''}${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span><button class="act sub gear" data-a="settings">⚙ 設定</button>${net&&!net.host?'':'<button class="act sub" data-a="pause">⏸ 暫停</button>'}</div>
+  <div class="row top">${go('home','回主選單')}<span>${netMsg?netMsg+' ':''}${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span><button class="act sub gear" data-a="settings">⚙ 設定</button><button class="act sub" data-a="log">紀錄</button>${logOpen?modal('出牌紀錄(新的在上面)','closelog',logList()):''}${net&&!net.host?'':'<button class="act sub" data-a="pause">⏸ 暫停</button>'}</div>
   ${paused?`<div class="shade"><div class="pop"><h2>已暫停</h2>${net&&!net.host?`<p>等房主按繼續</p>${go('home','離開房間',1)}`:btn('resume','繼續')}</div></div>`:''}
   <div class="ring ${deal}">${[1,2,3].map(d=>`<div class="at${d}">${seat((me+d)%4)}</div>`).join('')}
   <div class="table">${tie?`牌堆剩 ${S.deck.length} 張`:S.table?`<div class="row hand ${fly} ${S.table.c.length>5?'big':''}">${seq(S.table.c).map(c=>card(c)).join('')}</div>`:''}</div></div>
@@ -108,7 +117,7 @@ function renderGame(){
   <div class="row hand ${!tie&&S.hands[me].length?'myhand':''} ${deal}">${mine}</div>
   <div class="me" ${S.practice?'hidden':''}>${avatar(me)} ${NAMES[me]}${S.free?'':` ${S.pts[me]}分`}${S.practice?'':medal(me)}</div>
   ${tie?'':`<div class="passrow">${S.passed.includes(me)?'本輪已 Pass':''}</div>`}
-  ${S.phase==='big2'?typeBar():''}
+  ${S.phase==='big2'?typeBar()+`<div class="row hand"><button class="act sub" data-a="sort">理牌:${byType?'按牌型':'按點數'}</button></div>`:''}
   <div class="row hand acts">${acts}</div>
   ${(S.practice||S.free)&&settings?modal('設定','closeset',audioPanel()):''}${S.practice||S.free?'':`${settings?modal('設定','closeset',`<div class="stack">${audioPanel()}${btn('owes','欠的飲料',1)}${Object.keys(RESETS).filter(a=>a!=='redo'||S.phase==='big2'||S.phase==='roundEnd').map(a=>btn(a,RESETS[a],1)).join('')}${btn('cloud','雲端存檔',1)}${btn('save','儲存',1)}${btn('export','匯出備份',1)}<label>匯入備份 <input type="file" id="imp" accept=".json"></label><div>${note}</div></div>`):''}${ask?modal('確認'+RESETS[ask]+'?','no',`<div class="row hand">${btn('no','取消',1)}${btn('yes','確認')}</div>`):''}${showOwes?`<div class="shade"><div class="pop" role="dialog" aria-modal="true" aria-label="欠的飲料"><button class="x" data-a="closeowes" aria-label="關閉">✕</button><h2>欠的飲料</h2>${owes()}</div></div>`:''}${cloudBox()}`}`;
   if(settings&&!S.practice&&!S.free)document.getElementById('imp').onchange=async e=>{

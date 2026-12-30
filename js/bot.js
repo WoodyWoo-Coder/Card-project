@@ -1,7 +1,7 @@
 "use strict";
 /* ========== 2. Bot(只拿得到 view:自己的牌 + 公開資訊) ========== */
 function view(S,p){ // bot 的視角
-  if(S.phase==='big2')return {p,level:(S.levels&&S.levels[p])||2,passed:[...S.passed],played:[...S.played],hand:[...S.hands[p]],table:S.table,first:S.first,counts:S.hands.map(h=>h.length)};
+  if(S.phase==='big2')return {p,level:(S.levels&&S.levels[p])||2,done:[...S.done],match:S.levels?.[p]===3&&S.round===4&&!S.free?[...S.pts]:null,passed:[...S.passed],played:[...S.played],hand:[...S.hands[p]],table:S.table,first:S.first,counts:S.hands.map(h=>h.length)};
   const T=S.tie, up={};
   T.order.forEach(q=>up[q]=q===p?T.hands[q]:T.hands[q].slice(1));
   const hidden=T.order.filter(q=>q!==p).map(q=>T.hands[q][0]);
@@ -52,16 +52,22 @@ function rollout(g,me){
     if(c){
       g.hands[p]=g.hands[p].filter(x=>!c.includes(x));g.table={k:kind(c),by:p};
       if(!g.hands[p].length){
-        if(p===me)return g.done+1;
-        g.done++;
+        g.order.push(p);
         const alive=seats.filter(x=>g.hands[x].length);
-        if(alive.length===1)return g.done+1;
+        if(alive.length===1){g.order.push(alive[0]);return g.order}
         g.turn=nextIn(p,alive);g.table=null;g.passed=[];continue;
       }
     }else g.passed.push(p);
     advance(g);
   }
-  return 4;
+  return g.order;
+}
+/* 越低越好。最後一局(★★★):看總分,先求不要墊底、有機會才搶第一 */
+function score(order,v){
+  const place=q=>order.indexOf(q)+1||4;
+  if(!v.match)return place(v.p);
+  const t=seats.map(q=>v.match[q]+place(q)), odds=x=>t[v.p]===x?1/t.filter(y=>y===x).length:0;
+  return place(v.p)+(odds(Math.max(...t))-odds(Math.min(...t)))*3;
 }
 function search(v,fallback){
   const seen=new Set(v.hand);v.played.forEach(c=>{if(rk(c)>=memo0(v))seen.add(c)});
@@ -75,15 +81,15 @@ function search(v,fallback){
   if(cand.length>24)cand=cand.sort((a,b)=>b.length-a.length).slice(0,24);
   if(v.table)cand.push(null);
   if(fallback&&!cand.some(c=>String(c)===String(fallback)))cand.push(fallback);
-  const sum=cand.map(()=>0),done=v.counts.filter(n=>!n).length,N=v.level===3?200:60,t0=Date.now();
+  const sum=cand.map(()=>0),order=v.done||seats.filter(q=>!v.counts[q]),N=v.level===3?200:60,t0=Date.now();
   let n=0;
   for(;n<N&&(n<12||Date.now()-t0<BUDGET*(v.level===3?1.6:1));n++){
     const d=shuffle([...pool]),hands=v.counts.map((k,i)=>i===v.p?v.hand:d.splice(0,k));
-    cand.forEach((c,i)=>sum[i]+=rollout({hands:hands.slice(),table:v.table,passed:[...v.passed],turn:v.p,done,force:c},v.p));
+    cand.forEach((c,i)=>sum[i]+=score(rollout({hands:hands.slice(),table:v.table,passed:[...v.passed],turn:v.p,order:[...order],force:c},v.p),v));
   }
   let best=0;sum.forEach((x,i)=>{if(x<sum[best])best=i});
   const f=cand.findIndex(c=>String(c)===String(fallback));
-  if(f>=0&&sum[f]-sum[best]<n*.04)best=f; // 差不多就照原本的打法
+  if(f>=0&&sum[f]-sum[best]<n*(v.match?.1:.04))best=f; // 差不多就照原本的打法
   return cand[best];
 }
 let BUDGET=900;
@@ -100,7 +106,7 @@ function botBig2(v){
   if(v.level===1)return easy(v);
   const a=heuristic(v);
   const low=Math.min(...v.counts.filter((n,i)=>i!==v.p&&n));
-  const deep=v.hand.length<=10&&(low<=5||v.hand.length<=6);
+  const deep=v.hand.length<=10&&(v.match||low<=5||v.hand.length<=6);
   if(v.first||!deep)return a;
   const c=search(v,a.type==='play'?a.cards:null);
   return c?{type:'play',cards:c}:{type:'pass'};
