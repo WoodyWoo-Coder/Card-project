@@ -23,33 +23,60 @@ function tile(id,stream,label){
   const v=t.querySelector('video');v.muted=id==='me';if(v.srcObject!==stream)v.srcObject=stream;v.play?.().catch(()=>{});
   t.querySelector('figcaption').textContent=label;
 }
-async function join(video){
+let busy=false;
+/* 麥克風和鏡頭一次要齊(iPhone 上分兩次要,前一個可能被系統關掉) */
+async function capture(video){
+  if(busy)return false; busy=true;
   try{
-    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:video?{width:240}:false});
-    M.stream=s;M.err='';tile('me',s,'我');rtcSend(null,{hello:1});
-  }catch(e){M.err='開不了麥克風或鏡頭:'+e.name+'(要用 https 網址,並按允許)'}
+    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:video?{width:240,facingMode:'user'}:false});
+    const old=M.stream, a=old?.getAudioTracks()[0];
+    if(a)s.getAudioTracks()[0].enabled=a.enabled;
+    M.stream=s;M.err='';
+    for(const t of s.getTracks()){
+      watch(t);
+      for(const pc of Object.values(M.peers)){
+        const x=pc.getSenders().find(x=>x.track?.kind===t.kind);
+        if(x)await x.replaceTrack(t);else pc.addTrack(t,s);
+      }
+    }
+    old?.getTracks().forEach(t=>t.stop());
+    tile('me',s,'我');
+    return true;
+  }catch(e){M.err='開不了麥克風或鏡頭:'+e.name+'(要用 https 網址,並按允許)';return false}
+  finally{busy=false;mediaUI()}
+}
+function watch(t){ // 被系統或別的 app 搶走時,顯示原因
+  t.onended=()=>{
+    if(!M.stream?.getTracks().includes(t))return;
+    M.err=(t.kind==='video'?'鏡頭':'麥克風')+'被系統中斷(別的分頁或 app 可能在用),請再按一次';
+    if(t.kind==='video')M.stream.removeTrack(t);
+    mediaUI();
+  };
+}
+async function join(video){
+  if(await capture(video))rtcSend(null,{hello:1});
   mediaUI();
 }
 function toggleMic(){
-  if(!M.stream)return join(false);
-  const a=M.stream.getAudioTracks()[0];a.enabled=!a.enabled;mediaUI();
+  const a=M.stream?.getAudioTracks()[0];
+  if(!a||a.readyState==='ended')return M.stream?capture(false):join(false);
+  a.enabled=!a.enabled;mediaUI();
 }
-async function toggleCam(){
+function toggleCam(){
   if(!M.stream)return join(true);
   const old=M.stream.getVideoTracks()[0];
-  if(old){old.stop();M.stream.removeTrack(old);Object.values(M.peers).forEach(pc=>pc.getSenders().filter(x=>x.track===old).forEach(x=>pc.removeTrack(x)))}
-  else try{
-    const t=(await navigator.mediaDevices.getUserMedia({video:{width:240}})).getVideoTracks()[0];
-    M.stream.addTrack(t);Object.values(M.peers).forEach(pc=>pc.addTrack(t,M.stream));
-  }catch(e){M.err='開不了鏡頭:'+e.name}
-  tile('me',M.stream,'我');mediaUI();
+  if(!old)return capture(true);
+  old.stop();M.stream.removeTrack(old);
+  Object.values(M.peers).forEach(pc=>pc.getSenders().filter(x=>x.track===old).forEach(x=>pc.removeTrack(x)));
+  tile('me',new MediaStream(M.stream.getTracks()),'我');mediaUI();
 }
 function peer(id){
   if(M.peers[id])return M.peers[id];
   const pc=M.peers[id]=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
   pc.onicecandidate=e=>{if(e.candidate&&net)rtcSend(id,{cand:e.candidate.toJSON()})};
   pc.onnegotiationneeded=async()=>{try{pc.making=true;await pc.setLocalDescription();rtcSend(id,{desc:pc.localDescription.toJSON()})}catch(e){}pc.making=false};
-  pc.ontrack=e=>tile(id,e.streams[0],net?.players.find(p=>p.id===id)?.name||'朋友');
+  const got={}; // 每種(聲音、畫面)只留最新一條,合在一起播
+  pc.ontrack=e=>{got[e.track.kind]=e.track;tile(id,new MediaStream(Object.values(got)),net?.players.find(p=>p.id===id)?.name||'朋友')};
   pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'){M.err='有人連不上語音(網路限制),換 Wi-Fi 試試';mediaUI()}};
   M.stream.getTracks().forEach(t=>pc.addTrack(t,M.stream));
   return pc;
@@ -58,7 +85,8 @@ async function rtc(m){
   if(!M.stream||(m.to&&m.to!==net.id))return;
   if(m.hello){ // 對方剛加入:丟掉舊連線重建
     if(!m.to){M.peers[m.from]?.close();delete M.peers[m.from];rtcSend(m.from,{hello:1})}
-    return void peer(m.from);
+    if(net.id<m.from)peer(m.from); // 只讓一邊先發邀請,避免互撞
+    return;
   }
   const pc=peer(m.from);
   try{
