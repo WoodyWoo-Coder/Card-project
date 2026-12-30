@@ -44,3 +44,5 @@ button,input{font-family:inherit}h1,h2{font-family:"Yuji Syuku","LXGW WenKai TC"
 .party{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:8}.party i{position:absolute;top:-30px;font-style:normal;font-size:24px;animation:fall 2.2s linear forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(540deg)}}
 @media(prefers-reduced-motion:reduce){.fly,.deal .card,.deal .back{animation:none}.party{display:none}}
+/* 一條龍:13 張要換行 */
+.table .row.big,.row.mini.big{flex-wrap:wrap}.table .big .card{width:30px;height:44px;font-size:13px}.types .type:only-child{grid-column:1/-1}
