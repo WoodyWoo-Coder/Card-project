@@ -49,3 +49,9 @@ button,input{font-family:inherit}h1,h2{font-family:"Yuji Syuku","LXGW WenKai TC"
 /* 語音鏡頭 */
 #media{max-width:760px;margin:auto;padding:0 10px 20px}#tiles figure{margin:0;text-align:center}#tiles video{width:90px;height:68px;object-fit:cover;border-radius:8px;background:#1F2A3A;display:block}.pop .red{color:#c0182b}
 body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+/* 鏡頭:放大(iPhone 也能用) */
+#tiles video{width:150px;height:112px}#tiles figure{position:relative}
+.fs{position:absolute;top:4px;right:4px;z-index:1;border:0;border-radius:6px;width:32px;height:32px;background:#0009;color:#fff;font-size:18px;cursor:pointer}
+#tiles figure.full{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#tiles figure.full video{width:100%;height:100%;min-height:0;object-fit:contain;border-radius:0}
+#tiles figure.full .fs{top:calc(env(safe-area-inset-top) + 12px);right:12px;width:44px;height:44px}
