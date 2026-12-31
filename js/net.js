@@ -92,6 +92,7 @@ setInterval(()=>{
 window.addEventListener?.('pagehide',()=>{if(net&&!net.host)send({type:'bye',from:net.id})});
 function recv(m){
   if(m.type==='rtc')return void rtc(m);
+  if(m.type==='chat'||m.type==='music')return void social(m);
   if(net.host){
     const seat=net.seats[m.from];
     if(m.type==='ping'){if(seat!==undefined)back(seat);return}

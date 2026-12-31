@@ -102,7 +102,7 @@ document.getElementById('app').oninput=e=>{
   const k=e.target.dataset&&e.target.dataset.vol;if(!k)return;
   vol[k]=+e.target.value;document.getElementById('v-'+k).textContent=vol[k]||'關';
   try{localStorage.setItem('sushe-big2-vol-2',JSON.stringify(vol))}catch(err){}
-  music();if(k==='bgm')sequence();
+  music();if(k.endsWith('bgm'))sequence();
 };
 document.getElementById('app').onchange=e=>{if(e.target.dataset&&e.target.dataset.vol==='sfx')play('單張')};
 update();

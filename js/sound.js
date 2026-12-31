@@ -11,7 +11,7 @@ function loadSongs(){ // 畫面出來後才載入 16MB 的歌
   document.body?.appendChild(t);
 }
 const songName=()=>SONGS.length?SONGS[song].title:'';
-const vol={bgm:25,sfx:70};
+const vol={mbgm:0,bgm:25,sfx:70};
 try{Object.assign(vol,JSON.parse(localStorage.getItem('sushe-big2-vol-2')))}catch(e){}
 let ac=null,heard=null,song=0,seqOn=false,player=null;
 const audio=()=>{ac=ac||new window.AudioContext();if(ac.state==='suspended')ac.resume();return ac};
@@ -35,24 +35,37 @@ function bytes(uri){
   for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
   return u.buffer;
 }
+/* 單人用 bgm 音量;多人另外用 mbgm(預設 0),播放進度跟著房主 */
+const inRoom=()=>typeof net!=='undefined'&&!!net;
+const bgmKey=()=>inRoom()?'mbgm':'bgm';
+const level=()=>(vol[bgmKey()]||0)/100;
+const bufs={};let startedAt=0,wanted=null;
+const songPos=()=>ac.currentTime-startedAt;
+function stopSong(){if(src){src.onended=null;src.stop();src=null}}
 function nextSong(){
   if(!SONGS.length)return;
-  song=(song+1)%SONGS.length;
-  if(src){src.onended=null;src.stop();src=null}
+  song=(song+1)%SONGS.length;wanted=null;stopSong();
   const el=document.getElementById('song');if(el)el.textContent=songName();
   sequence();
 }
 async function sequence(){
   if(!SONGS.length||!ac)return;
-  if(gain)gain.gain.value=vol.bgm/100;
-  if(src||loading||!vol.bgm)return;
+  if(gain)gain.gain.value=level();
+  if(src||loading||(!level()&&!inRoom()))return; // 多人時靜音也照播,才能保持同步
+  if(inRoom()&&!net.host&&!wanted)return;          // 客人等房主的進度
   loading=true;const i=song;
   try{
-    const buf=await ac.decodeAudioData(bytes(SONGS[i].file));
+    const buf=bufs[i]||(bufs[i]=await ac.decodeAudioData(bytes(SONGS[i].file)));
     if(i===song){
       if(!gain){gain=ac.createGain();gain.connect(ac.destination)}
-      gain.gain.value=vol.bgm/100;
-      src=ac.createBufferSource();src.buffer=buf;src.connect(gain);src.onended=nextSong;src.start();musicErr='';
+      gain.gain.value=level();
+      const at=wanted?wanted.pos+(Date.now()-wanted.at)/1000:0;
+      if(at<buf.duration){
+        src=ac.createBufferSource();src.buffer=buf;src.connect(gain);
+        src.onended=()=>{src=null;if(!inRoom()||net.host)nextSong()};
+        src.start(0,at);startedAt=ac.currentTime-at;
+      }
+      musicErr='';
     }
   }catch(e){musicErr=e.name}
   loading=false;
@@ -61,11 +74,11 @@ async function sequence(){
 function music(){ // 瀏覽器規定:要點過畫面才能播
   try{audio();if(!seqOn){seqOn=true;setInterval(sequence,200);sequence()}}catch(e){}
 }
-const audioPanel=()=>`<div class="audio">${[['bgm','背景音樂'],['sfx','遊戲音效']].map(([k,t])=>`<div>${t} <span id="v-${k}">${vol[k]||'關'}</span><input type="range" min="0" max="100" step="5" value="${vol[k]}" data-vol="${k}" aria-label="${t}音量"></div>`).join('')}<div>♪ <b id="song">${songName()}</b> ${btn('song','下一首',1)}</div><div>${btn('test','測試聲音')}<div id="astat"></div><small>版本 12/29-D</small></div></div>`;
+const audioPanel=()=>`<div class="audio">${[[bgmKey(),'背景音樂'],['sfx','遊戲音效']].map(([k,t])=>`<div>${t} <span id="v-${k}">${vol[k]||'關'}</span><input type="range" min="0" max="100" step="5" value="${vol[k]}" data-vol="${k}" aria-label="${t}音量"></div>`).join('')}<div>♪ <b id="song">${songName()}</b> ${btn('song','下一首',1)}</div><div>${btn('test','測試聲音')}<div id="astat"></div><small>版本 12/29-D</small></div></div>`;
 function testSound(){
   const el=document.getElementById('astat');
   beep([523,659,784]);
-  if(el)el.textContent=`剛剛應該有三聲嗶。聲音系統:${ac?ac.state:'無法啟動'};音樂:${!vol.bgm?'音量是 0':musicErr?'失敗 '+musicErr:src?'播放中':'載入中,幾秒後再按一次'}`;
+  if(el)el.textContent=`剛剛應該有三聲嗶。聲音系統:${ac?ac.state:'無法啟動'};音樂:${!level()?'音量是 0':musicErr?'失敗 '+musicErr:src?'播放中':'載入中,幾秒後再按一次'}`;
 }
 function listen(){ // S.fx=[流水號,音效名];連線的客人也收得到
   const now=String(S.fx||'');

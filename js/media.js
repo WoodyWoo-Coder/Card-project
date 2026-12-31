@@ -2,9 +2,43 @@
 /* 語音和鏡頭:WebRTC 點對點直連,用 Supabase 廣播交換連線資料 */
 const M={stream:null,peers:{},box:null,err:'',off:{},retried:0,res:0};
 const rtcSend=(to,d)=>send({type:'rtc',from:net.id,to,...d});
+/* 聊天室和音樂同步 */
+let chat=null,unread=0;
+function chatUI(){
+  if(!chat){
+    chat=document.createElement('div');chat.id='chat';
+    chat.innerHTML='<div id="cpanel" hidden><div id="clog" aria-live="polite"></div><div id="cin"><input id="ctext" maxlength="100" placeholder="輸入訊息" aria-label="聊天訊息"><button class="act" id="csend">送出</button></div></div><button class="act" id="copen">💬</button>';
+    document.body.appendChild(chat);
+    const q=i=>chat.querySelector(i);
+    q('#copen').onclick=()=>{const p=q('#cpanel');p.hidden=!p.hidden;unread=0;badge();if(!p.hidden)q('#clog').scrollTop=1e6};
+    const say=()=>{const t=q('#ctext').value.trim();if(!t||!net)return;send({type:'chat',from:net.id,text:t});line(net.name,t);q('#ctext').value=''};
+    q('#csend').onclick=say;
+    q('#ctext').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)say()}; // 注音選字時的 Enter 不送出
+  }
+}
+const badge=()=>{chat.querySelector('#copen').textContent=unread?`💬 ${unread}`:'💬'};
+function line(name,text){
+  const log=chat.querySelector('#clog'),d=document.createElement('div'),b=document.createElement('b');
+  b.textContent=name+':';d.append(b,String(text).slice(0,100));log.appendChild(d);
+  while(log.children.length>50)log.firstChild.remove();
+  log.scrollTop=1e6;
+}
+function social(m){
+  if(m.type==='chat'){
+    const p=net.players.find(p=>p.id===m.from);if(!p||!chat)return;
+    line(p.name,m.text);if(chat.querySelector('#cpanel').hidden){unread++;badge()}
+  }else if(!net.host&&ac&&SONGS[m.song]){
+    if(m.song===song&&(loading||(src&&Math.abs(songPos()-m.pos)<.6)))return;
+    song=m.song;wanted={pos:m.pos,at:Date.now()};stopSong();
+    const el=document.getElementById('song');if(el)el.textContent=songName();
+    sequence();
+  }
+}
+setInterval(()=>{if(net&&net.host&&ac&&src)send({type:'music',song,pos:songPos()})},2000);
 function mediaUI(){
   if(!document.body?.appendChild)return;
   if(!net){if(M.box)M.box.hidden=true;return}
+  chatUI();
   if(!M.box){
     M.box=document.createElement('div');M.box.id='media';
     M.box.innerHTML='<div class="row hand"><button class="act sub" id="mic"></button><button class="act sub" id="cam"></button></div><div id="mmsg"></div><div id="tiles" class="row hand"></div>';
@@ -116,4 +150,6 @@ async function rtc(m){
 function mediaStop(){
   M.stream?.getTracks().forEach(t=>t.stop());Object.values(M.peers).forEach(pc=>pc.close());
   M.stream=null;M.peers={};M.off={};M.retried=0;M.err='';M.box?.remove();M.box=null;
+  chat?.remove();chat=null;unread=0;
+  vol.mbgm=0;wanted=null;stopSong(); // 離開房間:下次多人仍從靜音開始
 }
