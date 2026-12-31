@@ -1,7 +1,7 @@
 "use strict";
 /* ========== 2. Bot(只拿得到 view:自己的牌 + 公開資訊) ========== */
 function view(S,p){ // bot 的視角
-  if(S.phase==='big2')return {p,level:(S.levels&&S.levels[p])||2,done:[...S.done],match:S.levels?.[p]===3&&S.round===4&&!S.free?[...S.pts]:null,passed:[...S.passed],played:[...S.played],hand:[...S.hands[p]],table:S.table,first:S.first,counts:S.hands.map(h=>h.length)};
+  if(S.phase==='big2')return {p,level:(S.levels&&S.levels[p])||2,done:[...S.done],ring:S.ring||seats,match:S.levels?.[p]===3&&S.round===4&&!S.free?[...S.pts]:null,passed:[...S.passed],played:[...S.played],hand:[...S.hands[p]],table:S.table,first:S.first,counts:S.hands.map(h=>h.length)};
   const T=S.tie, up={};
   T.order.forEach(q=>up[q]=q===p?T.hands[q]:T.hands[q].slice(1));
   const hidden=T.order.filter(q=>q!==p).map(q=>T.hands[q][0]);
@@ -55,7 +55,7 @@ function rollout(g,me){
         g.order.push(p);
         const alive=seats.filter(x=>g.hands[x].length);
         if(alive.length===1){g.order.push(alive[0]);return g.order}
-        g.turn=nextIn(p,alive);g.table=null;g.passed=[];continue;
+        g.turn=nextIn(p,alive,g.ring);g.table=null;g.passed=[];continue;
       }
     }else g.passed.push(p);
     advance(g);
@@ -74,7 +74,7 @@ function search(v,fallback){
   const pool=[...Array(52).keys()].filter(c=>!seen.has(c));
   const uniq=new Set();
   let cand=moves(v.hand).filter(c=>{
-    const k=kind(c);if(v.table&&!beats(k,v.table.k))return false;
+    const k=kind(c);if((v.table&&!beats(k,v.table.k))||waste(v,c,k))return false;
     const key=k.t+(k.t==='葫蘆'||k.t==='鐵支'?c.join():k.v);
     return !uniq.has(key)&&uniq.add(key);
   });
@@ -85,7 +85,7 @@ function search(v,fallback){
   let n=0;
   for(;n<N&&(n<12||Date.now()-t0<BUDGET*(v.level===3?1.6:1));n++){
     const d=shuffle([...pool]),hands=v.counts.map((k,i)=>i===v.p?v.hand:d.splice(0,k));
-    cand.forEach((c,i)=>sum[i]+=score(rollout({hands:hands.slice(),table:v.table,passed:[...v.passed],turn:v.p,order:[...order],force:c},v.p),v));
+    cand.forEach((c,i)=>sum[i]+=score(rollout({hands:hands.slice(),table:v.table,passed:[...v.passed],turn:v.p,ring:v.ring,order:[...order],force:c},v.p),v));
   }
   let best=0;sum.forEach((x,i)=>{if(x<sum[best])best=i});
   const f=cand.findIndex(c=>String(c)===String(fallback));
@@ -94,8 +94,14 @@ function search(v,fallback){
 }
 let BUDGET=900;
 const memo0=v=>v.level===3?0:8; // ★★★ 記得所有出過的牌,★★ 只記 J 到 2
+/* 前期(手牌多、沒人快出完)不浪費鐵支、同花順和帶 A/2 的葫蘆,除非出完剩下剛好一手 */
+function waste(v,c,k){
+  if(v.hand.length<=7||v.counts.some((n,i)=>i!==v.p&&n&&n<=3))return false;
+  if(!(bomb(k)===1||bomb(k)===2||(k.t==='葫蘆'&&c.some(x=>rk(x)>=11))))return false;
+  return !kind(v.hand.filter(x=>!c.includes(x)));
+}
 function easy(v){ // ★:能壓就出小的,不記牌、不模擬,偶爾亂出
-  const list=moves(v.hand).map(c=>({c,k:kind(c)})).filter(m=>(!v.first||m.c.includes(0))&&(!v.table||beats(m.k,v.table.k))).sort((a,b)=>bomb(a.k)-bomb(b.k)||a.k.v-b.k.v);
+  const list=moves(v.hand).map(c=>({c,k:kind(c)})).filter(m=>(!v.first||m.c.includes(0))&&(!v.table||beats(m.k,v.table.k))).filter(m=>!waste(v,m.c,m.k)).sort((a,b)=>bomb(a.k)-bomb(b.k)||a.k.v-b.k.v);
   if(!list.length||(v.table&&!isLong(v.hand)&&Math.random()<.1))return {type:'pass'};
   let m=list.find(x=>x.c.length===v.hand.length);
   if(!m&&!v.table){const low=list.filter(x=>x.c.includes(Math.min(...v.hand)));m=Math.random()<.5?low.find(x=>x.c.length===1):low.sort((a,b)=>b.c.length-a.c.length)[0]}
@@ -120,6 +126,7 @@ function heuristic(v){
     
     .filter(m=>v.hand.length<5||m.c.length===5||v.first||!m.c.some(c=>v.hand.filter(x=>rk(x)===rk(c)).length===4))
     .filter(m=>(!v.first||m.c.includes(0))&&(!v.table||beats(m.k,v.table.k)))
+    .filter(m=>!waste(v,m.c,m.k))
     .map(m=>{
       const rest=v.hand.filter(c=>!m.c.includes(c)), u=units(rest);
       const power=m.c.reduce((s,c)=>s+rk(c)+(rk(c)===12?15:0),0)/m.c.length+bomb(m.k)*20;

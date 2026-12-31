@@ -26,6 +26,7 @@ const bomb=k=>k.t==='一條龍'?3:k.t==='同花順'?2:k.t==='鐵支'?1:0;
 const beats=(a,b)=>a.t===b.t?a.v>b.v:bomb(a)>bomb(b);
 
 function deal(S){
+  if(!S.multi)S.ring=shuffle([...seats]); // 單人:每局重抽座位
   let d;
   do{d=fresh();S.hands=seats.map(i=>d.slice(i*13,i*13+13).sort((a,b)=>a-b))}
   while(S.hands.some(h=>h.filter(c=>rk(c)===12).length===4)); // 四張2:重洗
@@ -35,12 +36,12 @@ function deal(S){
 function newMatch(ledger=[]){const S={ledger,round:1,pts:[0,0,0,0],deck:[]};deal(S);return S}
 
 function newPractice(ps){const S={practice:true,ps,ledger:[],round:0,pts:[0,0,0,0],deck:[],queue:[{mode:'first',ps}]};nextTie(S);return S}
-const nextIn=(from,list)=>[1,2,3,4].map(d=>(from+d)%4).find(p=>list.includes(p));
+const nextIn=(from,list,ring=seats)=>[1,2,3,4].map(d=>ring[(ring.indexOf(from)+d)%4]).find(p=>list.includes(p));
 function advance(S){
   const alive=seats.filter(p=>S.hands[p].length), o=S.table.by;
   const others=alive.filter(p=>p!==o&&!S.passed.includes(p));
-  if(others.length) S.turn=nextIn(S.turn,others);
-  else{S.turn=alive.includes(o)?o:nextIn(o,alive);S.table=null;S.passed=[]}
+  if(others.length) S.turn=nextIn(S.turn,others,S.ring);
+  else{S.turn=alive.includes(o)?o:nextIn(o,alive,S.ring);S.table=null;S.passed=[]}
 }
 function total(h){
   let t=h.reduce((s,c)=>s+(rk(c)<8?rk(c)+3:rk(c)<11?10:rk(c)===11?1:2),0);
@@ -104,7 +105,7 @@ function apply(S,p,a){
     if(S.phase==='tie')a={type:over(S.tie.hands[p])||total(S.tie.hands[p])>14?'stand':'hit'};
     else if(S.phase!=='big2'||S.first)return;
     else if(S.table)a={type:'pass'};
-    else{S.turn=nextIn(p,seats.filter(x=>S.hands[x].length));S.passed=[];return}
+    else{S.turn=nextIn(p,seats.filter(x=>S.hands[x].length),S.ring);S.passed=[];return}
   }
   if(a.type==='clear'){S.ledger=[];return}
   if(a.type==='restart'){Object.assign(S,newMatch(S.ledger));return}
@@ -141,7 +142,7 @@ function apply(S,p,a){
       S.done.forEach((x,i)=>S.pts[x]+=i+1);S.phase='roundEnd';
       S.msg='本局名次:'+S.done.map(x=>NAMES[x]).join('、');fx(S,'end');
     }else if(!S.hands[p].length){ // 有人出完:下一家直接自由出牌
-      S.turn=nextIn(p,seats.filter(x=>S.hands[x].length));S.table=null;S.passed=[];
+      S.turn=nextIn(p,seats.filter(x=>S.hands[x].length),S.ring);S.table=null;S.passed=[];
       S.msg=`${NAMES[p]}出完了,${NAMES[S.turn]}自由出牌`;
     }else advance(S);
   }else if(S.phase==='tie'){

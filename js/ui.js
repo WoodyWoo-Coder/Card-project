@@ -102,16 +102,17 @@ function renderGame(){
     mine=S.hands[me].length?arrange(S.hands[me]).map(c=>card(c,true)).join(''):shown(me);
     if(S.phase==='big2'&&S.turn===me)acts=`<button class="act" data-a="play" ${canPlay()?'':'disabled'}>出牌</button>`+(S.table?btn('pass','Pass',1):'');
   }
-  if(!playing)acts=btn('next',S.phase==='matchEnd'?'開新比賽':S.free?'下一局':'繼續');
+  if(!playing)acts=btn('next',S.phase==='matchEnd'?'再來一場':S.free?'下一局':'繼續');
+  const R=S.ring||seats, at=d=>R[(R.indexOf(me)+d)%4];
   // 只有新事件才播動畫
-  const tk=!tie&&S.table?String(S.table.c):'', fly=tk&&tk!==lastTable?`fly from${(S.table.by-me+4)%4}`:''; lastTable=tk;
+  const tk=!tie&&S.table?String(S.table.c):'', fly=tk&&tk!==lastTable?`fly from${[0,1,2,3].find(d=>at(d)===S.table.by)}`:''; lastTable=tk;
   const dk=S.phase==='big2'&&S.first?`${S.round}:${S.hands[me]}`:'', deal=dk&&dk!==dealt?'deal':''; if(dk)dealt=dk;
   const win=S.phase==='matchEnd'&&S.winner===me?'m':!tie&&S.done&&S.done[0]===me?'r'+S.round:'';
   if(win&&win!==partied)party(); partied=win;
   document.getElementById('app').innerHTML=`
   <div class="row top">${go('home','回主選單')}<span>${netMsg?netMsg+' ':''}${net?net.draw+' ':''}${S.practice?'21點練習':S.free?`大老二練習 第 ${S.round} 局`:`第 ${S.round}/4 局`}</span><button class="act sub gear" data-a="settings">⚙ 設定</button><button class="act sub" data-a="log">紀錄</button>${logOpen?modal('出牌紀錄(新的在上面)','closelog',logList()):''}${net&&!net.host?'':'<button class="act sub" data-a="pause">⏸ 暫停</button>'}</div>
   ${paused?`<div class="shade"><div class="pop"><h2>已暫停</h2>${net&&!net.host?`<p>等房主按繼續</p>${go('home','離開房間',1)}`:btn('resume','繼續')}</div></div>`:''}
-  <div class="ring ${deal}">${[1,2,3].map(d=>`<div class="at${d}">${seat((me+d)%4)}</div>`).join('')}
+  <div class="ring ${deal}">${[1,2,3].map(d=>`<div class="at${d}">${seat(at(d))}</div>`).join('')}
   <div class="table">${tie?`牌堆剩 ${S.deck.length} 張`:S.table?`<div class="row hand ${fly} ${S.table.c.length>5?'big':''}">${seq(S.table.c).map(c=>card(c)).join('')}</div>`:''}</div></div>
   <div class="msg" role="status">${playing?`${tie&&S.say?S.say+'。':''}輪到 ${NAMES[S.turn]} <span id="cd">${cdText()}</span>${S.phase==='big2'&&!S.table?'(自由出牌)':''}${S.err?':'+S.err:''}`:S.msg}</div>
   <div class="row hand ${!tie&&S.hands[me].length?'myhand':''} ${deal}">${mine}</div>

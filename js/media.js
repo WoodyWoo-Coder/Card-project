@@ -1,6 +1,6 @@
 "use strict";
 /* 語音和鏡頭:WebRTC 點對點直連,用 Supabase 廣播交換連線資料 */
-const M={stream:null,peers:{},box:null,err:''};
+const M={stream:null,peers:{},box:null,err:'',off:{},retried:false};
 const rtcSend=(to,d)=>send({type:'rtc',from:net.id,to,...d});
 function mediaUI(){
   if(!document.body?.appendChild)return;
@@ -18,9 +18,11 @@ function mediaUI(){
   M.box.querySelector('#mmsg').textContent=M.err;
 }
 function tile(id,stream,label){
+  if(id==='me'&&!stream.getVideoTracks().length){M.box.querySelector('[data-peer="me"]')?.remove();return}
   let t=M.box.querySelector(`[data-peer="${id}"]`);
-  if(!t){t=document.createElement('figure');t.dataset.peer=id;t.innerHTML='<video autoplay playsinline></video><figcaption></figcaption>';M.box.querySelector('#tiles').appendChild(t)}
-  const v=t.querySelector('video');v.muted=id==='me';if(v.srcObject!==stream)v.srcObject=stream;v.play?.().catch(()=>{});
+  if(!t){t=document.createElement('figure');t.dataset.peer=id;t.innerHTML='<button class="fs" aria-label="全螢幕">⛶</button><video autoplay playsinline></video><figcaption></figcaption>';
+    t.querySelector('.fs').onclick=()=>{const on=t.classList.toggle('full');t.querySelector('.fs').textContent=on?'✕':'⛶'};M.box.querySelector('#tiles').appendChild(t)}
+  const v=t.querySelector('video');v.muted=id==='me';if(v.srcObject!==stream)v.srcObject=stream;v.style.display=M.off[id]?'none':'';v.play?.().catch(()=>{});
   t.querySelector('figcaption').textContent=label;
 }
 let busy=false;
@@ -28,7 +30,7 @@ let busy=false;
 async function capture(video){
   if(busy)return false; busy=true;
   try{
-    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:video?{width:240,facingMode:'user'}:false});
+    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:!!video});
     const old=M.stream, a=old?.getAudioTracks()[0];
     if(a)s.getAudioTracks()[0].enabled=a.enabled;
     M.stream=s;M.err='';
@@ -41,15 +43,24 @@ async function capture(video){
     }
     old?.getTracks().forEach(t=>t.stop());
     tile('me',s,'我');
+    rtcSend(null,{cam:video?1:0});
     return true;
   }catch(e){M.err='開不了麥克風或鏡頭:'+e.name+'(要用 https 網址,並按允許)';return false}
   finally{busy=false;mediaUI()}
+}
+function dropVideo(t){
+  t.stop();M.stream.removeTrack(t);
+  Object.values(M.peers).forEach(pc=>pc.getSenders().filter(x=>x.track===t).forEach(x=>pc.removeTrack(x)));
+  tile('me',M.stream,'我');rtcSend(null,{cam:0});
 }
 function watch(t){ // 被系統或別的 app 搶走時,顯示原因
   t.onended=()=>{
     if(!M.stream?.getTracks().includes(t))return;
     M.err=(t.kind==='video'?'鏡頭':'麥克風')+'被系統中斷(別的分頁或 app 可能在用),請再按一次';
-    if(t.kind==='video')M.stream.removeTrack(t);
+    if(t.kind==='video'){
+      dropVideo(t);
+      if(!M.retried){M.retried=true;M.err='鏡頭中斷,自動重開中…';setTimeout(()=>{if(M.stream)capture(true)},1000)}
+    }
     mediaUI();
   };
 }
@@ -65,10 +76,8 @@ function toggleMic(){
 function toggleCam(){
   if(!M.stream)return join(true);
   const old=M.stream.getVideoTracks()[0];
-  if(!old)return capture(true);
-  old.stop();M.stream.removeTrack(old);
-  Object.values(M.peers).forEach(pc=>pc.getSenders().filter(x=>x.track===old).forEach(x=>pc.removeTrack(x)));
-  tile('me',new MediaStream(M.stream.getTracks()),'我');mediaUI();
+  if(!old){M.retried=false;return capture(true)}
+  dropVideo(old);M.err='';M.retried=false;mediaUI();
 }
 function peer(id){
   if(M.peers[id])return M.peers[id];
@@ -88,6 +97,11 @@ async function rtc(m){
     if(net.id<m.from)peer(m.from); // 只讓一邊先發邀請,避免互撞
     return;
   }
+  if(m.cam!==undefined){ // 對方開或關鏡頭
+    M.off[m.from]=!m.cam;
+    const v=M.box.querySelector(`[data-peer="${m.from}"] video`);if(v)v.style.display=m.cam?'':'none';
+    return;
+  }
   const pc=peer(m.from);
   try{
     if(m.desc){
@@ -99,5 +113,5 @@ async function rtc(m){
 }
 function mediaStop(){
   M.stream?.getTracks().forEach(t=>t.stop());Object.values(M.peers).forEach(pc=>pc.close());
-  M.stream=null;M.peers={};M.err='';M.box?.remove();M.box=null;
+  M.stream=null;M.peers={};M.off={};M.retried=false;M.err='';M.box?.remove();M.box=null;
 }

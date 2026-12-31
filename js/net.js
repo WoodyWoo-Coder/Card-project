@@ -129,7 +129,7 @@ function startMulti(){
   const order=list.map((p,i)=>({...p,c:d[i]})).sort((a,b)=>val(b.c)-val(a.c));
   order.forEach((p,i)=>{NAMES[i]=p.name;if(p.id){net.seats[p.id]=i;net.humans.push(i);net.seen[i]=Date.now()}});
   net.draw='座位抽牌 '+order.map(p=>p.name+' '+SUIT[p.c&3]+RANK[rk(p.c)]).join(', ');
-  net.started=true;me=net.seats[net.id];S=newMatch([]);S.multi=true;S.levels=order.map(p=>p.id?null:levels[p.slot]);screen='game';
+  net.started=true;me=net.seats[net.id];S=newMatch([]);S.multi=true;S.ring=[...seats];S.levels=order.map(p=>p.id?null:levels[p.slot]);screen='game';
 }
 /* 每位玩家只收到自己該看到的牌 */
 function redact(p){
