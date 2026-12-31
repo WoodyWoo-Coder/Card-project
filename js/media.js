@@ -1,6 +1,6 @@
 "use strict";
 /* 語音和鏡頭:WebRTC 點對點直連,用 Supabase 廣播交換連線資料 */
-const M={stream:null,peers:{},box:null,err:'',off:{},retried:false};
+const M={stream:null,peers:{},box:null,err:'',off:{},retried:0,res:0};
 const rtcSend=(to,d)=>send({type:'rtc',from:net.id,to,...d});
 function mediaUI(){
   if(!document.body?.appendChild)return;
@@ -26,11 +26,13 @@ function tile(id,stream,label){
   t.querySelector('figcaption').textContent=label;
 }
 let busy=false;
+/* 有些鏡頭在 640x480 會斷線,所以先要 720p;斷了就換下一種 */
+const RES=[[1280,720],[1920,1080],[640,480]];
 /* 麥克風和鏡頭一次要齊(iPhone 上分兩次要,前一個可能被系統關掉) */
 async function capture(video){
   if(busy)return false; busy=true;
   try{
-    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:!!video});
+    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:video&&{width:{ideal:RES[M.res||0][0]},height:{ideal:RES[M.res||0][1]}}});
     const old=M.stream, a=old?.getAudioTracks()[0];
     if(a)s.getAudioTracks()[0].enabled=a.enabled;
     M.stream=s;M.err='';
@@ -56,10 +58,10 @@ function dropVideo(t){
 function watch(t){ // 被系統或別的 app 搶走時,顯示原因
   t.onended=()=>{
     if(!M.stream?.getTracks().includes(t))return;
-    M.err=(t.kind==='video'?'鏡頭':'麥克風')+'被系統中斷(別的分頁或 app 可能在用),請再按一次';
+    M.err=(t.kind==='video'?'鏡頭':'麥克風')+'被系統中斷,請再按一次';
     if(t.kind==='video'){
       dropVideo(t);
-      if(!M.retried){M.retried=true;M.err='鏡頭中斷,自動重開中…';setTimeout(()=>{if(M.stream)capture(true)},1000)}
+      if((M.retried|0)<2){M.retried=(M.retried|0)+1;M.res=((M.res|0)+1)%3;M.err='鏡頭中斷,換一種畫質重開…';setTimeout(()=>{if(M.stream)capture(true)},1000)}
     }
     mediaUI();
   };
@@ -76,8 +78,8 @@ function toggleMic(){
 function toggleCam(){
   if(!M.stream)return join(true);
   const old=M.stream.getVideoTracks()[0];
-  if(!old){M.retried=false;return capture(true)}
-  dropVideo(old);M.err='';M.retried=false;mediaUI();
+  if(!old){M.retried=0;return capture(true)}
+  dropVideo(old);M.err='';M.retried=0;mediaUI();
 }
 function peer(id){
   if(M.peers[id])return M.peers[id];
@@ -113,5 +115,5 @@ async function rtc(m){
 }
 function mediaStop(){
   M.stream?.getTracks().forEach(t=>t.stop());Object.values(M.peers).forEach(pc=>pc.close());
-  M.stream=null;M.peers={};M.off={};M.retried=false;M.err='';M.box?.remove();M.box=null;
+  M.stream=null;M.peers={};M.off={};M.retried=0;M.err='';M.box?.remove();M.box=null;
 }
