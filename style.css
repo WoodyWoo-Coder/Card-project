@@ -55,3 +55,8 @@ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bot
 #tiles figure.full{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #tiles figure.full video{width:100%;height:100%;min-height:0;object-fit:contain;border-radius:0}
 #tiles figure.full .fs{top:calc(env(safe-area-inset-top) + 12px);right:12px;width:44px;height:44px}
+/* 聊天室 */
+#chat{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:8;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#cpanel:not([hidden]){display:flex;flex-direction:column;gap:6px;width:min(300px,85vw);background:#F6F1E8;color:#222;border-radius:12px;padding:8px;box-shadow:0 4px 20px #0008}
+#clog{height:180px;overflow-y:auto;overflow-wrap:anywhere}#cin{display:flex;gap:6px}#cin input{flex:1;min-width:0;font-size:16px;padding:6px}
+.guest [data-a=song]{display:none}.multi{padding-bottom:70px}
